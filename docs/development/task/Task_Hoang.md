@@ -2,6 +2,8 @@
 
 ## Tiến độ Data Access
 
+Hoàng và Kiệt làm Backend song song trên nhánh riêng từ mốc chung `5d663e3`. Hoàng tiếp tục hoàn thiện Data Access; Kiệt phụ trách refactor các Service đã tồn tại. Tránh chỉnh sửa chồng chéo và thống nhất trước khi đổi API chung.
+
 - [x] Phối hợp CHỐT MARKDOWN và xây dựng `IRepository<T>`.
 - [x] Refactor `MovieRepository` theo `IRepository<Movie>` và quy tắc validation; CHỐT MARKDOWN, đồng bộ `.cpp` với tài liệu.
 - [x] Biên dịch và chạy `tests/test_irepository.cpp` ngày 24/11/2026: 81 PASS, 0 FAIL.
@@ -13,6 +15,11 @@
 - [x] Ghi nhận `SeatRepository` (Kiệt phụ trách) đã CHỐT MARKDOWN, triển khai DIP, chuẩn hóa comment và đối chiếu mã nguồn với tài liệu. `tests/test_seat_repository.cpp` ngày 26/11/2026 biên dịch và chạy đạt Passed 81, Failed 0, Total 81 trong phạm vi bài test.
 - [ ] Phối hợp kiểm hồi quy liên quan SeatRepository và TicketRepository khi SeatService bổ sung kiểm tra lịch sử Ticket, kể cả vé đã hủy, trước khi xóa ghế. Chưa xác nhận các nhánh lỗi nội bộ/rollback do ngoại lệ của SeatRepository.
 - [ ] Kiểm thử nhánh lỗi nội bộ/rollback do ngoại lệ và kiểm hồi quy liên quan của ShowtimeRepository. Bảo vệ lịch sử Ticket/Invoice sẽ hoàn thiện tại ShowtimeService sau khi các Repository liên quan được refactor.
-- [ ] Refactor các Repository còn lại thuộc phạm vi phân công trong `../PhanCongCongViec.md`.
+- [x] `SeatRepository` đã refactor theo `IRepository<Seat>`, CHỐT MARKDOWN và kiểm thử trong phạm vi 81 ca nêu trên; các nhánh lỗi nội bộ/rollback và hồi quy liên quan còn chờ kiểm thử.
+- [ ] Refactor `InvoiceRepository` theo `IRepository<Invoice>`; rà soát liên kết và lịch sử giao dịch, thiết kế, CHỐT MARKDOWN, code và test chưa xác nhận.
+- [ ] Refactor `TicketRepository` theo `IRepository<Ticket>`; rà soát liên kết và lịch sử vé, thiết kế, CHỐT MARKDOWN, code và test chưa xác nhận.
+- [ ] Hoàn thiện và kiểm thử các ràng buộc Data Access liên quan; bàn giao dependency Ticket/Invoice cho `ShowtimeService` sau khi Repository sẵn sàng.
 
 Hoàng tham chiếu `MovieRepository.h/.cpp` và `MovieRepository.md` theo `AGENTS.md`, điều chỉnh logic cho từng Model. Kết quả RoomRepository, SeatRepository, UserRepository, MemberRepository và ShowtimeRepository chỉ xác nhận phạm vi các bài test tương ứng; các Repository khác chưa được xác minh trong lần cập nhật này.
+
+Quy trình cho từng Repository còn lại: rà soát → thiết kế → CHỐT MARKDOWN → code → test → cập nhật tiến độ. Hoàng không sửa các Service Kiệt đang refactor trong giai đoạn song song.
