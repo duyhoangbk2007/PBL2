@@ -13,7 +13,7 @@ Hoàng và Kiệt làm Backend song song trên nhánh riêng từ mốc chung `5
 - [ ] Đối chiếu các Repository còn lại với kế hoạch sau khi hoàn tất nhóm Service ưu tiên; không mở thêm Repository trong giai đoạn song song hiện tại.
 
 - [x] `SeatRepository` đã CHỐT MARKDOWN, triển khai DIP; `tests/test_seat_repository.cpp` ngày 26/11/2026 đạt Passed 81, Failed 0, Total 81 trong phạm vi bài test.
-- [ ] Kiểm thử nhánh lỗi nội bộ/rollback và hồi quy liên quan của SeatRepository; SeatService còn phải kiểm tra lịch sử Ticket trước khi xóa ghế.
+- [ ] Kiểm thử nhánh lỗi nội bộ/rollback và hồi quy liên quan của SeatRepository; SeatService đã kiểm tra lịch sử Ticket trước khi xóa ghế trong phạm vi test riêng.
 
 Mẫu chuẩn đã hoàn thành: `MovieRepository.h/.cpp` và `MovieRepository.md` đã CHỐT MARKDOWN, refactor DIP và validation, kiểm thử qua `tests/test_irepository.cpp` ngày 24/11/2026 (81 PASS, 0 FAIL). Kiệt áp dụng mẫu theo `AGENTS.md` và điều chỉnh logic cho từng Model; RoomRepository, SeatRepository, UserRepository và MemberRepository đã được xác nhận trong phạm vi bài test riêng, các Repository khác của Kiệt chưa được xác nhận.
 
@@ -26,6 +26,7 @@ Mẫu chuẩn đã hoàn thành: `MovieRepository.h/.cpp` và `MovieRepository.m
 - [x] `StaffService` đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: DIP qua `IRepository<User>&`, DI, Permission-only; 9 hàm public, không có helper private. `setStaffActive()` thay `deactivateStaff()` và dùng `STAFF_DEACTIVATE` cho cả bật/tắt. `.h/.cpp` khớp `StaffService.md` 100%; biên dịch C++17 và chạy ngày 27/11/2026: StaffService 32/32 PASS, AuthService 31/31 PASS, MovieService 41/41 PASS, RoomService 43/43 PASS.
 - [x] `MemberService` đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: DIP qua `IRepository<Member>&`, DI, Permission-only; giữ 8 hàm public, không có hàm private. Tìm phone qua `getAt()`, giữ nghiệp vụ thành viên/điểm; `.h/.cpp` khớp `MemberService.md` 100%. Biên dịch C++17 và chạy ngày 27/11/2026: MemberService 45/45 PASS, StaffService 32/32 PASS, AuthService 31/31 PASS, MovieService 41/41 PASS, RoomService 43/43 PASS. Đã kiểm thử rollback khi load phone trùng và load lại sau khi sửa TXT.
 - [x] `PricingService` đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: giữ `PricingRepository&` là ngoại lệ DIP qua DI, Permission-only với `PRICING_VIEW`/`PRICING_UPDATE`; 8 hàm public, không có hàm private. Bỏ validation trùng ở update, dùng `numeric_limits<int>::max()` và hạn chế tràn trung gian; giữ nghiệp vụ, schema TXT và ghi file trước RAM. `.h/.cpp` khớp `PricingService.md` 100%; biên dịch C++17 ngày 28/11/2026: PricingService 67/67, MemberService 45/45, StaffService 32/32, AuthService 31/31, MovieService 41/41, RoomService 43/43 PASS; tổng 259 PASS, 0 FAIL.
+- [x] `SeatService` đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: DIP qua `IRepository<Seat>&`, `IRepository<Showtime>&`, `IRepository<Ticket>&`, DI và Permission-only; 8 hàm public, bảo vệ sơ đồ phòng và lịch sử Ticket. `.h/.cpp` khớp `SeatService.md` 100%; biên dịch C++17 ngày 29/11/2026, SeatService 43/43 PASS và hồi quy bảy Service 302/302 PASS. Đã hoàn thành 7/11 Service trong phạm vi đã kiểm thử.
 - [ ] Ưu tiên `ShowtimeService`: chuyển phụ thuộc `ShowtimeRepository`, `MovieRepository`, `RoomRepository` sang `IRepository<T>` phù hợp; kiểm tra Ticket/Invoice khi hủy, xóa suất chờ Hoàng refactor và kiểm thử hai Repository tương ứng.
 - [ ] Với từng Service, thực hiện rà soát → thiết kế → CHỐT MARKDOWN → code → test → cập nhật tiến độ; kiểm tra DIP, Permission-only, quy tắc nghiệp vụ và quy ước code trong `AGENTS.md`.
 
@@ -42,3 +43,5 @@ Giới hạn kết quả StaffService: chưa kiểm thử lỗi ghi TXT và tíc
 Giới hạn kết quả MemberService: chưa kiểm thử trực tiếp lỗi ghi TXT và chưa dùng công cụ dò rò rỉ bộ nhớ.
 
 Giới hạn kết quả PricingService: đã kiểm thử lỗi ghi TXT khiến update trả false và RAM giữ nguyên; chưa kiểm chứng tính nguyên tử TXT khi lỗi ghi giữa chừng và tích hợp BookingService.
+
+Giới hạn kết quả SeatService: chưa kiểm thử nạp lịch sử vé qua TicketRepository thực, ranh giới suất bắt đầu đúng thời điểm hiện tại, lỗi ghi TXT và rò rỉ bộ nhớ bằng công cụ chuyên dụng.
