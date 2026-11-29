@@ -1,15 +1,13 @@
 #include "InvoiceService.h"
 #include "../utils/DateTime.h"
 #include "../utils/Validator.h"
-
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 using namespace std;
 
-
-InvoiceService::InvoiceService(InvoiceRepository& invoiceRepo,
-                               TicketRepository& ticketRepo,
+InvoiceService::InvoiceService(IRepository<Invoice>& invoiceRepo,
+                               IRepository<Ticket>& ticketRepo,
                                AuthService& authService)
     : invoiceRepo(invoiceRepo),
       ticketRepo(ticketRepo),
@@ -17,26 +15,15 @@ InvoiceService::InvoiceService(InvoiceRepository& invoiceRepo,
 {
 }
 
-// Trả về quyền hiện tại tùy vào admin hoặc staff
 const User& InvoiceService::requireViewPermission() const
 {
-    const User& user = authService.requireLogin();
-    if (user.getRole() == UserRole::ADMIN)
+    if (authService.hasPermission("INVOICE_VIEW_ALL"))
     {
-        authService.requirePermission("INVOICE_VIEW_ALL");
+        return authService.requirePermission("INVOICE_VIEW_ALL");
     }
-    else if (user.getRole() == UserRole::STAFF)
-    {
-        authService.requirePermission("INVOICE_VIEW_OWN");
-    }
-    else
-    {
-        throw runtime_error("Vai tro khong duoc xem hoa don");
-    }
-    return user;
+    return authService.requirePermission("INVOICE_VIEW_OWN");
 }
 
-// admin được xem mọi hóa đơn, staff chỉ xem hóa đơn có ID của mình
 bool InvoiceService::canViewInvoice(const Invoice* invoice) const
 {
     const User* user = authService.getCurrentUser();
@@ -44,15 +31,15 @@ bool InvoiceService::canViewInvoice(const Invoice* invoice) const
     {
         return false;
     }
-    if (user->getRole() == UserRole::ADMIN)
+    if (authService.hasPermission("INVOICE_VIEW_ALL"))
     {
         return true;
     }
-    return user->getRole() == UserRole::STAFF &&
+    return authService.hasPermission("INVOICE_VIEW_OWN") &&
            invoice->getStaffId() == user->getUserId();
 }
 
-Invoice* InvoiceService::findInvoiceById(const string& invoiceId)
+Invoice* InvoiceService::findAccessibleInvoice(const string& invoiceId)
 {
     requireViewPermission();
     if (!invoiceRepo.isLoaded())
@@ -73,7 +60,7 @@ Invoice* InvoiceService::findInvoiceById(const string& invoiceId)
 
 Invoice* InvoiceService::requireInvoice(const string& invoiceId)
 {
-    Invoice* invoice = findInvoiceById(invoiceId);
+    Invoice* invoice = findAccessibleInvoice(invoiceId);
     if (invoice == nullptr)
     {
         throw invalid_argument("Khong tim thay hoa don: " + invoiceId);
@@ -81,79 +68,33 @@ Invoice* InvoiceService::requireInvoice(const string& invoiceId)
     return invoice;
 }
 
-bool compareInvoices(const Invoice* first, const Invoice* second)
-{
-    if (first->getCreatedAt() != second->getCreatedAt())
-    {
-        return first->getCreatedAt() > second->getCreatedAt();
-    }
-    return first->getInvoiceId() < second->getInvoiceId();
-}
-
-vector<Invoice*> InvoiceService::getInvoiceHistory(const string& from, const string& to, const string& staffId, const string& memberId)
-{
-    const User& user = requireViewPermission();
-    if (!invoiceRepo.isLoaded())
-    {
-        throw runtime_error("Chua nap du lieu hoa don");
-    }
-    if (!Validator::isValidDateTime(from) ||
-        !Validator::isValidDateTime(to) ||
-        !DateTime::isBefore(from, to))
-    {
-        throw invalid_argument("Khoang thoi gian khong hop le");
-    }
-    // staff chỉ được coi lịch sử trong ngày
-    if (user.getRole() == UserRole::STAFF)
-    {
-        string todayStart = DateTime::getCurrentDateTime().substr(0, 10) + "T00:00:00";
-        string tomorrowStart = DateTime::addMinutes(todayStart, 24 * 60);
-        if (from < todayStart || to > tomorrowStart)
-        {
-            throw invalid_argument("Staff chi duoc liet ke hoa don trong ngay hien tai");
-        }
-        if (!staffId.empty() && staffId != user.getUserId())
-        {
-            throw runtime_error("Staff khong duoc loc hoa don cua nhan vien khac");
-        }
-    }
-    
-    vector<Invoice*> result;
-    for (int i = 0; i < invoiceRepo.count(); i++)
-    {
-        Invoice* invoice = invoiceRepo.getAt(i);
-        if (invoice == nullptr || !Validator::isValidDateTime(invoice->getCreatedAt()))
-        {
-            throw runtime_error("Du lieu hoa don khong nhat quan");
-        }
-        if (invoice->getCreatedAt() < from || invoice->getCreatedAt() >= to ||
-            !canViewInvoice(invoice) ||
-            (!staffId.empty() && invoice->getStaffId() != staffId) ||
-            (!memberId.empty() && invoice->getMemberId() != memberId))
-        {
-            continue;
-        }
-        result.push_back(invoice);
-    }
-    sort(result.begin(), result.end(), compareInvoices);
-    return result;
-}
-
-vector<Ticket*> InvoiceService::getValidTickets(Invoice* invoice)
+vector<const Ticket*> InvoiceService::getValidTickets(Invoice* invoice)
 {
     if (!ticketRepo.isLoaded())
     {
         throw runtime_error("Chua nap du lieu ve");
     }
-    vector<Ticket*> tickets = ticketRepo.getByInvoice(invoice->getInvoiceId()); 
+    vector<const Ticket*> tickets;
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* ticket = ticketRepo.getAt(i);
+        if (ticket == nullptr)
+        {
+            throw runtime_error("Du lieu ve khong nhat quan");
+        }
+        if (ticket->getInvoiceId() == invoice->getInvoiceId())
+        {
+            tickets.push_back(ticket);
+        }
+    }
     if (tickets.empty() || invoice->getTicketCount() != static_cast<int>(tickets.size()))
     {
         throw runtime_error("Hoa don khong co ve hoac lien ket ve khong nhat quan");
     }
     double paidTotal = 0;
-    for (Ticket* ticket : tickets)
+    for (const Ticket* ticket : tickets)
     {
-        if (ticket == nullptr || ticket->getInvoice() != invoice ||
+        if (ticket->getInvoice() != invoice ||
             ticket->getInvoiceId() != invoice->getInvoiceId() ||
             ticket->getShowtimeId() != invoice->getShowtimeId() ||
             !isfinite(ticket->getPaidAmount()) || ticket->getPaidAmount() < 0 ||
@@ -161,7 +102,6 @@ vector<Ticket*> InvoiceService::getValidTickets(Invoice* invoice)
         {
             throw runtime_error("Du lieu ve khong nhat quan");
         }
-        // kiểm tra liên kết của mỗi vé với invoice
         bool linked = false;
         for (int i = 0; i < invoice->getTicketCount(); i++)
         {
@@ -175,7 +115,6 @@ vector<Ticket*> InvoiceService::getValidTickets(Invoice* invoice)
         {
             throw runtime_error("Ve khong nam trong danh sach cua hoa don");
         }
-        // nếu vé SOLD thì không được có tiền hoàn trả
         if (ticket->getStatus() == TicketStatus::SOLD)
         {
             if (ticket->getRefundAmount() != 0)
@@ -205,13 +144,95 @@ vector<Ticket*> InvoiceService::getValidTickets(Invoice* invoice)
     return tickets;
 }
 
+double InvoiceService::calculateRefundAmount(Invoice* invoice)
+{
+    vector<const Ticket*> tickets = getValidTickets(invoice);
+    double refund = 0;
+    for (const Ticket* ticket : tickets)
+    {
+        if (ticket->getStatus() == TicketStatus::CANCELLED)
+        {
+            refund += ticket->getRefundAmount();
+        }
+    }
+    if (!isfinite(refund) || refund > invoice->getTotalAmount() + 0.00001)
+    {
+        throw runtime_error("Tong tien hoan vuot tien hoa don");
+    }
+    return refund;
+}
+
+const Invoice* InvoiceService::findInvoiceById(const string& invoiceId)
+{
+    return findAccessibleInvoice(invoiceId);
+}
+
+bool compareInvoices(const Invoice* first, const Invoice* second)
+{
+    if (first->getCreatedAt() != second->getCreatedAt())
+    {
+        return first->getCreatedAt() > second->getCreatedAt();
+    }
+    return first->getInvoiceId() < second->getInvoiceId();
+}
+
+vector<const Invoice*> InvoiceService::getInvoiceHistory(const string& from,
+                                                        const string& to,
+                                                        const string& staffId,
+                                                        const string& memberId)
+{
+    const User& user = requireViewPermission();
+    if (!invoiceRepo.isLoaded())
+    {
+        throw runtime_error("Chua nap du lieu hoa don");
+    }
+    if (!Validator::isValidDateTime(from) ||
+        !Validator::isValidDateTime(to) ||
+        !DateTime::isBefore(from, to))
+    {
+        throw invalid_argument("Khoang thoi gian khong hop le");
+    }
+    if (!authService.hasPermission("INVOICE_VIEW_ALL"))
+    {
+        string todayStart = DateTime::getCurrentDateTime().substr(0, 10) + "T00:00:00";
+        string tomorrowStart = DateTime::addMinutes(todayStart, 24 * 60);
+        if (from < todayStart || to > tomorrowStart)
+        {
+            throw invalid_argument("Chi duoc liet ke hoa don trong ngay hien tai");
+        }
+        if (!staffId.empty() && staffId != user.getUserId())
+        {
+            throw runtime_error("Khong duoc loc hoa don cua nhan vien khac");
+        }
+    }
+    vector<const Invoice*> result;
+    for (int i = 0; i < invoiceRepo.count(); i++)
+    {
+        const Invoice* invoice = invoiceRepo.getAt(i);
+        if (invoice == nullptr || !Validator::isValidDateTime(invoice->getCreatedAt()))
+        {
+            throw runtime_error("Du lieu hoa don khong nhat quan");
+        }
+        if (invoice->getCreatedAt() < from || invoice->getCreatedAt() >= to ||
+            !canViewInvoice(invoice) ||
+            (!staffId.empty() && invoice->getStaffId() != staffId) ||
+            (!memberId.empty() && invoice->getMemberId() != memberId))
+        {
+            continue;
+        }
+        result.push_back(invoice);
+    }
+    sort(result.begin(), result.end(), compareInvoices);
+    return result;
+}
+
 InvoiceStatus InvoiceService::getInvoiceStatus(const string& invoiceId)
 {
     Invoice* invoice = requireInvoice(invoiceId);
-    vector<Ticket*> tickets = getValidTickets(invoice);
+    vector<const Ticket*> tickets = getValidTickets(invoice);
     int soldCount = 0;
     int cancelledCount = 0;
-    for (Ticket* ticket : tickets)
+    for (const Ticket* ticket : tickets)
     {
         if (ticket->getStatus() == TicketStatus::SOLD)
         {
@@ -236,26 +257,13 @@ InvoiceStatus InvoiceService::getInvoiceStatus(const string& invoiceId)
 double InvoiceService::getRefundAmount(const string& invoiceId)
 {
     Invoice* invoice = requireInvoice(invoiceId);
-    vector<Ticket*> tickets = getValidTickets(invoice);
-    double refund = 0;
-    for (Ticket* ticket : tickets)
-    {
-        if (ticket->getStatus() == TicketStatus::CANCELLED)
-        {
-            refund += ticket->getRefundAmount();
-        }
-    }
-    if (!isfinite(refund) || refund > invoice->getTotalAmount() + 0.00001)
-    {
-        throw runtime_error("Tong tien hoan vuot tien hoa don");
-    }
-    return refund;
+    return calculateRefundAmount(invoice);
 }
 
 double InvoiceService::getRemainingAmount(const string& invoiceId)
 {
     Invoice* invoice = requireInvoice(invoiceId);
-    double refund = getRefundAmount(invoiceId);
+    double refund = calculateRefundAmount(invoice);
     double remaining = invoice->getTotalAmount() - refund;
     if (!isfinite(remaining) || remaining < -0.00001)
     {

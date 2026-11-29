@@ -1,163 +1,143 @@
-# InvoiceService — lịch sử và trạng thái hóa đơn (Bước 11)
+# InvoiceService
+
+> Trạng thái: CHỐT MARKDOWN — đã triển khai và hoàn thành trong phạm vi kiểm thử ngày 29/11/2026.
 
 ## 1. Tổng quan
 
-`InvoiceService` là Service chỉ đọc. Nó dùng `InvoiceRepository`, `TicketRepository` và `AuthService` bằng tham chiếu; không tạo, sửa hoặc lưu Invoice/Ticket. Bán và hủy vé thuộc `BookingService`. Các con trỏ trả về là con trỏ mượn; caller không được `delete` hay giữ sau khi Repository bị hủy. Các hàm tra cứu lịch sử chỉ cần InvoiceRepository đã nạp; các hàm tính trạng thái và tiền cần thêm TicketRepository đã nạp.
+`InvoiceService` thuộc tầng Business Logic, chỉ tra cứu hóa đơn, lọc lịch sử, kiểm tra phạm vi quyền và suy ra trạng thái, tiền hoàn, tiền còn lại từ Ticket. Không CRUD, không đọc/ghi TXT trực tiếp.
 
-Admin cần `INVOICE_VIEW_ALL`; Staff cần `INVOICE_VIEW_OWN` và chỉ xem hóa đơn mình lập. Staff được tra hóa đơn cũ **theo mã**, còn danh sách lịch sử chỉ trong ngày hiện tại. Khoảng lọc dùng `[from, to)` theo `createdAt`; GUI đổi ngày cuối được chọn thành 00:00 ngày kế tiếp. Quyền được kiểm tra từ bảng RBAC đang nạp, không suy chỉ từ vai trò.
+Cơ sở: commit `002a353` nhánh `refactor/Kiet`, `business_rules.md` mục 1, 5, 6, thiết kế đã thống nhất.
 
-`InvoiceStatus` có ba giá trị `ACTIVE`, `PARTIALLY_CANCELLED`, `CANCELLED`; chúng được tính từ Ticket mỗi lần gọi. Tiền hoàn lấy snapshot trên vé CANCELLED; tiền còn lại bằng tổng gốc trừ tiền hoàn. Hóa đơn/vé bất nhất, Repository chưa nạp hoặc thiếu quyền ném ngoại lệ. Riêng `findInvoiceById()` trả `nullptr` khi mã không tồn tại.
+File liên quan: `src/business/InvoiceService.h`, `src/business/InvoiceService.cpp`, `src/data_access/IRepository.h`, InvoiceRepository, TicketRepository, Invoice, Ticket, AuthService, DateTime, Validator.
 
-| API public | Kết quả |
-| --- | --- |
-| `findInvoiceById(invoiceId)` | Con trỏ Invoice mượn hoặc `nullptr` |
-| `getInvoiceHistory(from, to, staffId, memberId)` | Vector con trỏ đã lọc và sắp xếp |
-| `getInvoiceStatus(invoiceId)` | Trạng thái suy từ Ticket |
-| `getRefundAmount(invoiceId)` | Tổng tiền hoàn |
-| `getRemainingAmount(invoiceId)` | Tiền còn lại |
-
-Mã nguồn: `src/business/InvoiceService.h/.cpp`. Các helper private được tài liệu hóa cùng các API public bên dưới.
-
-## 2. InvoiceService() — khởi tạo
-
-### A. Tổng quan
-
-Nhận `InvoiceRepository&`, `TicketRepository&`, `AuthService&`; constructor không trả giá trị. Các đối tượng được tham chiếu phải sống lâu hơn Service; hàm không nạp hoặc ghi TXT.
-
-### B. Quy trình thực hiện
+## 2. Kiến trúc
 
 ```text
-Bắt đầu
-    |
-    v
-Nhận ba tham chiếu phụ thuộc
-    |
-    v
-Khởi tạo ba thành viên
-    |
-    v
-Kết thúc
+GUI --> InvoiceService --> AuthService
+              |
+              +--> IRepository<Invoice> <-- InvoiceRepository
+              +--> IRepository<Ticket>  <-- TicketRepository
 ```
 
-### C. Giải thích chi tiết từng bước kèm code C++
+DIP qua interface, DI qua constructor; Service không sở hữu dependency hay con trỏ kết quả. Repository quản lý lưu trữ và liên kết; Service kiểm tra quyền và nghiệp vụ tính toán.
 
-**Bước 1.**
+## 3. Thuộc tính và API
+
+| Thuộc tính | Ý nghĩa |
+|---|---|
+| `IRepository<Invoice>& invoiceRepo` | Tra cứu hóa đơn |
+| `IRepository<Ticket>& ticketRepo` | Đối chiếu vé |
+| `AuthService& authService` | Kiểm tra quyền |
+
+| Hàm private | Trách nhiệm |
+|---|---|
+| requireViewPermission | Yêu cầu ALL hoặc OWN |
+| canViewInvoice | Kiểm tra phạm vi |
+| findAccessibleInvoice | Tra cứu có kiểm tra quyền |
+| requireInvoice | Bắt buộc tồn tại |
+| getValidTickets | Thu thập và đối chiếu vé |
+| calculateRefundAmount | Tính tiền hoàn dùng chung |
+
+| Hàm public | Permission | Kết quả |
+|---|---|---|
+| findInvoiceById | ALL hoặc OWN | const Invoice* |
+| getInvoiceHistory | ALL hoặc OWN | vector<const Invoice*> |
+| getInvoiceStatus | ALL hoặc OWN | InvoiceStatus |
+| getRefundAmount | ALL hoặc OWN | double |
+| getRemainingAmount | ALL hoặc OWN | double |
+
+Một hàm tự do `compareInvoices` dùng cho sort. Constructor không yêu cầu quyền.
+
+### Quy tắc nghiệp vụ
+
+- ALL ưu tiên hơn OWN; không cấp quyền theo role. OWN chỉ xem hóa đơn do mình lập, tra mã cũ được nhưng lịch sử chỉ trong ngày hiện tại.
+- Khoảng thời gian `[from, to)`; lọc staffId/memberId nếu khác rỗng; sắp xếp thời gian giảm dần, mã tăng dần khi bằng nhau.
+- Tra mã không tồn tại trả nullptr; tính toán mã không tồn tại hoặc khoảng thời gian sai ném invalid_argument. Thiếu quyền, chưa load hoặc dữ liệu không nhất quán ném runtime_error.
+- Trạng thái suy từ vé SOLD/CANCELLED; không lưu trạng thái riêng. Tiền còn lại = tổng gốc - tiền hoàn. Giữ sai số tuyệt đối hiện tại: 0.000001 cho từng vé, 0.00001 cho tổng.
+
+## 4. Mã nguồn đã chốt
+
+### 4.1. InvoiceService.h
 
 ```cpp
-InvoiceService::InvoiceService(InvoiceRepository& invoiceRepo,
-                               TicketRepository& ticketRepo,
+#ifndef INVOICE_SERVICE_H
+#define INVOICE_SERVICE_H
+
+#include <string>
+#include <vector>
+#include "../data_access/IRepository.h"
+#include "../models/Invoice.h"
+#include "../models/Ticket.h"
+#include "AuthService.h"
+
+enum class InvoiceStatus
+{
+    ACTIVE,
+    PARTIALLY_CANCELLED,
+    CANCELLED
+};
+
+class InvoiceService
+{
+private:
+    IRepository<Invoice>& invoiceRepo;
+    IRepository<Ticket>& ticketRepo;
+    AuthService& authService;
+
+    const User& requireViewPermission() const;
+    bool canViewInvoice(const Invoice* invoice) const;
+    Invoice* findAccessibleInvoice(const std::string& invoiceId);
+    Invoice* requireInvoice(const std::string& invoiceId);
+    std::vector<const Ticket*> getValidTickets(Invoice* invoice);
+    double calculateRefundAmount(Invoice* invoice);
+
+public:
+    InvoiceService(IRepository<Invoice>& invoiceRepo,
+                   IRepository<Ticket>& ticketRepo,
+                   AuthService& authService);
+
+    const Invoice* findInvoiceById(const std::string& invoiceId);
+    std::vector<const Invoice*> getInvoiceHistory(const std::string& from,
+                                                  const std::string& to,
+                                                  const std::string& staffId = "",
+                                                  const std::string& memberId = "");
+    InvoiceStatus getInvoiceStatus(const std::string& invoiceId);
+    double getRefundAmount(const std::string& invoiceId);
+    double getRemainingAmount(const std::string& invoiceId);
+};
+
+#endif
+```
+
+### 4.2. InvoiceService.cpp
+
+```cpp
+#include "InvoiceService.h"
+#include "../utils/DateTime.h"
+#include "../utils/Validator.h"
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+using namespace std;
+
+InvoiceService::InvoiceService(IRepository<Invoice>& invoiceRepo,
+                               IRepository<Ticket>& ticketRepo,
                                AuthService& authService)
     : invoiceRepo(invoiceRepo),
       ticketRepo(ticketRepo),
       authService(authService)
 {
 }
-```
 
-Danh sách sau dấu `:` khởi tạo các thành viên tham chiếu từ đối tượng có sẵn. Dấu `&` không sao chép Repository; thân constructor rỗng vì Service không tự nạp dữ liệu.
-
-## 3. requireViewPermission() — helper private
-
-### A. Tổng quan
-
-Không có tham số; trả `const User&` của tài khoản đang đăng nhập. Yêu cầu mã `INVOICE_VIEW_ALL` cho Admin hoặc `INVOICE_VIEW_OWN` cho Staff; thiếu quyền hoặc vai trò sai ném ngoại lệ.
-
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Yêu cầu đăng nhập
-    |
-    v
-Xác định vai trò
-    |
-    v
-Admin: kiểm tra INVOICE_VIEW_ALL
-    |
-    v
-Staff: kiểm tra INVOICE_VIEW_OWN
-    |
-    v
-Vai trò khác hoặc thiếu quyền: throw
-    |
-    v
-Trả User hiện tại
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
 const User& InvoiceService::requireViewPermission() const
 {
-    const User& user = authService.requireLogin();
-```
-
-`requireLogin()` kiểm tra tài khoản còn hoạt động và trả tham chiếu `User`; thất bại sẽ ném ngoại lệ trước khi truy vấn hóa đơn.
-
-**Bước 2.**
-
-```cpp
-    if (user.getRole() == UserRole::ADMIN)
+    if (authService.hasPermission("INVOICE_VIEW_ALL"))
     {
-        authService.requirePermission("INVOICE_VIEW_ALL");
+        return authService.requirePermission("INVOICE_VIEW_ALL");
     }
-    else if (user.getRole() == UserRole::STAFF)
-    {
-        authService.requirePermission("INVOICE_VIEW_OWN");
-    }
-    else
-    {
-        throw runtime_error("Vai tro khong duoc xem hoa don");
-    }
-```
-
-Mỗi vai trò dùng mã quyền riêng qua RBAC đang nạp. `requirePermission()` có thể ném ngoại lệ; Admin không tự được cấp quyền nếu file quyền thiếu. Vai trò ngoài Admin/Staff bị từ chối rõ ràng.
-
-**Bước 3.**
-
-```cpp
-    return user;
+    return authService.requirePermission("INVOICE_VIEW_OWN");
 }
-```
 
-Trả tham chiếu đến `User` hiện có; không tạo bản sao tài khoản.
-
-## 4. canViewInvoice() — helper private
-
-### A. Tổng quan
-
-Nhận `const Invoice*`, trả `bool` cho phạm vi một hóa đơn. Helper được gọi sau `requireViewPermission()`; Admin xem mọi hóa đơn, Staff chỉ xem hóa đơn có `staffId` bằng ID của mình.
-
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Lấy tài khoản hiện tại
-    |
-    v
-Invoice hoặc User rỗng: false
-    |
-    v
-Admin: true
-    |
-    v
-Staff: so sánh staffId với userId
-    |
-    v
-Trả kết quả
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
 bool InvoiceService::canViewInvoice(const Invoice* invoice) const
 {
     const User* user = authService.getCurrentUser();
@@ -165,323 +145,70 @@ bool InvoiceService::canViewInvoice(const Invoice* invoice) const
     {
         return false;
     }
-```
-
-`getCurrentUser()` trả con trỏ rỗng nếu phiên không hợp lệ. Kiểm tra cả hai con trỏ trước khi dùng toán tử `->`; helper không sửa Invoice.
-
-**Bước 2.**
-
-```cpp
-    if (user->getRole() == UserRole::ADMIN)
+    if (authService.hasPermission("INVOICE_VIEW_ALL"))
     {
         return true;
     }
-    return user->getRole() == UserRole::STAFF &&
+    return authService.hasPermission("INVOICE_VIEW_OWN") &&
            invoice->getStaffId() == user->getUserId();
 }
-```
 
-Admin đã qua kiểm tra RBAC ở caller nên được xem tất cả. Với Staff, so sánh ID người lập từ Invoice với ID tài khoản đang đăng nhập; `staffId` do GUI nhập không quyết định quyền.
-
-## 5. findInvoiceById() — tra cứu theo mã
-
-### A. Tổng quan
-
-Nhận `invoiceId`; trả con trỏ `Invoice*` mượn hoặc `nullptr` nếu mã không tồn tại. Thiếu quyền, Repository chưa nạp hoặc hóa đơn ngoài phạm vi Staff đều ném ngoại lệ.
-
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra đăng nhập và RBAC
-    |
-    v
-Kiểm tra InvoiceRepository đã load
-    |
-    v
-Tìm Invoice theo mã
-    |
-    v
-Không có: nullptr
-    |
-    v
-Kiểm tra phạm vi người lập
-    |
-    v
-Ngoài phạm vi: throw
-    |
-    v
-Trả con trỏ mượn
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
-Invoice* InvoiceService::findInvoiceById(const string& invoiceId)
+Invoice* InvoiceService::findAccessibleInvoice(const string& invoiceId)
 {
     requireViewPermission();
     if (!invoiceRepo.isLoaded())
     {
         throw runtime_error("Chua nap du lieu hoa don");
     }
-```
-
-Quyền được kiểm tra trước khi đụng đến dữ liệu. `isLoaded()` ngăn dùng danh sách hóa đơn chưa nạp; trường hợp này ném lỗi thay vì coi như không tìm thấy.
-
-**Bước 2.**
-
-```cpp
     Invoice* invoice = invoiceRepo.findById(invoiceId);
     if (invoice == nullptr)
     {
         return nullptr;
     }
-```
-
-Repository trả con trỏ đến Invoice đang quản lý. Mã không có là kết quả tra cứu hợp lệ nên trả `nullptr`, không cấp phát đối tượng mới.
-
-**Bước 3.**
-
-```cpp
     if (!canViewInvoice(invoice))
     {
         throw runtime_error("Khong duoc xem hoa don cua nhan vien khac");
     }
     return invoice;
 }
-```
 
-`canViewInvoice()` chặn Staff xem hóa đơn do người khác lập; trả con trỏ chỉ sau khi kiểm tra phạm vi. Caller không được `delete` hoặc sửa trực tiếp con trỏ này.
-
-## 6. requireInvoice() — helper private
-
-### A. Tổng quan
-
-Nhận `invoiceId`, trả `Invoice*` tồn tại và được phép xem. Dùng cho các hàm cần tính toán; mã không tìm thấy ném `invalid_argument`, các lỗi quyền/tải dữ liệu từ `findInvoiceById()` được giữ nguyên.
-
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Gọi findInvoiceById()
-    |
-    v
-Không tìm thấy: throw
-    |
-    v
-Trả Invoice*
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
 Invoice* InvoiceService::requireInvoice(const string& invoiceId)
 {
-    Invoice* invoice = findInvoiceById(invoiceId);
+    Invoice* invoice = findAccessibleInvoice(invoiceId);
     if (invoice == nullptr)
     {
         throw invalid_argument("Khong tim thay hoa don: " + invoiceId);
     }
     return invoice;
 }
-```
 
-Gọi API tra cứu chung để dùng lại kiểm tra quyền, phạm vi và trạng thái nạp. Các hàm trả trạng thái hoặc số tiền không có giá trị sentinel an toàn, nên mã không tồn tại phải ném ngoại lệ.
-
-## 7. getInvoiceHistory() — lọc lịch sử
-
-### A. Tổng quan
-
-Nhận `[from, to)` ở định dạng `YYYY-MM-DDTHH:MM:SS`, `staffId` và `memberId` tùy chọn (chuỗi rỗng là không lọc); trả `vector<Invoice*>` mượn. Admin xem mọi khoảng; Staff chỉ liệt kê hóa đơn của mình trong ngày hiện tại.
-
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra quyền và InvoiceRepository đã load
-    |
-    v
-Kiểm tra hai mốc thời gian và from < to
-    |
-    v
-Staff: giới hạn [đầu hôm nay, đầu ngày mai]
-    |
-    v
-Staff chỉ được lọc ID của chính mình
-    |
-    v
-Duyệt và kiểm tra từng Invoice
-    |
-    v
-Áp dụng thời gian, phạm vi, nhân viên, thành viên
-    |
-    v
-Sắp xếp createdAt giảm, invoiceId tăng khi trùng
-    |
-    v
-Trả vector con trỏ
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
-vector<Invoice*> InvoiceService::getInvoiceHistory(const string& from,
-                                                    const string& to,
-                                                    const string& staffId,
-                                                    const string& memberId)
-{
-    const User& user = requireViewPermission();
-    if (!invoiceRepo.isLoaded())
-    {
-        throw runtime_error("Chua nap du lieu hoa don");
-    }
-    if (!Validator::isValidDateTime(from) ||
-        !Validator::isValidDateTime(to) ||
-        !DateTime::isBefore(from, to))
-    {
-        throw invalid_argument("Khoang thoi gian khong hop le");
-    }
-```
-
-`Validator::isValidDateTime()` xác nhận định dạng; `DateTime::isBefore()` bảo đảm khoảng không rỗng. Thiếu quyền hoặc chưa nạp ném lỗi trước khi lọc, thay vì trả danh sách rỗng dễ gây hiểu sai.
-
-**Bước 2.**
-
-```cpp
-    if (user.getRole() == UserRole::STAFF)
-    {
-        string todayStart = DateTime::getCurrentDateTime().substr(0, 10) + "T00:00:00";
-        string tomorrowStart = DateTime::addMinutes(todayStart, 24 * 60);
-        if (from < todayStart || to > tomorrowStart)
-        {
-            throw invalid_argument("Staff chi duoc liet ke hoa don trong ngay hien tai");
-        }
-        if (!staffId.empty() && staffId != user.getUserId())
-        {
-            throw runtime_error("Staff khong duoc loc hoa don cua nhan vien khac");
-        }
-    }
-```
-
-`substr(0, 10)` lấy phần ngày hiện tại; cộng 24 giờ để có mốc 00:00 ngày kế. Staff phải truyền khoảng nằm trong ngày này. Nếu chỉ định `staffId` khác ID đang đăng nhập, Service từ chối thay vì tin bộ lọc GUI.
-
-**Bước 3.**
-
-```cpp
-    vector<Invoice*> result;
-    for (int i = 0; i < invoiceRepo.count(); i++)
-    {
-        Invoice* invoice = invoiceRepo.getAt(i);
-        if (invoice == nullptr ||
-            !Validator::isValidDateTime(invoice->getCreatedAt()))
-        {
-            throw runtime_error("Du lieu hoa don khong nhat quan");
-        }
-        if (invoice->getCreatedAt() < from || invoice->getCreatedAt() >= to ||
-            !canViewInvoice(invoice) ||
-            (!staffId.empty() && invoice->getStaffId() != staffId) ||
-            (!memberId.empty() && invoice->getMemberId() != memberId))
-        {
-            continue;
-        }
-        result.push_back(invoice);
-    }
-```
-
-Duyệt danh sách đang nạp, phát hiện con trỏ hoặc `createdAt` sai. Điều kiện `createdAt >= to` thực hiện cận trên mở. `canViewInvoice()` áp dụng phạm vi độc lập với `staffId`; mỗi Invoice đạt mọi bộ lọc mới được đưa vào vector tạm, không sao chép Model.
-
-**Bước 4.**
-
-```cpp
-    sort(result.begin(), result.end(), [](const Invoice* first, const Invoice* second)
-    {
-        if (first->getCreatedAt() != second->getCreatedAt())
-        {
-            return first->getCreatedAt() > second->getCreatedAt();
-        }
-        return first->getInvoiceId() < second->getInvoiceId();
-    });
-    return result;
-}
-```
-
-`std::sort` chỉ sắp xếp vector kết quả, không đổi thứ tự Repository. Lambda là hàm so sánh ngắn: thời điểm mới hơn đứng trước; nếu bằng nhau thì mã hóa đơn nhỏ hơn đứng trước để thứ tự ổn định theo quy tắc.
-
-## 8. getValidTickets() — helper private
-
-### A. Tổng quan
-
-Nhận `Invoice*` đã được `requireInvoice()` xác nhận; trả `vector<Ticket*>` thuộc hóa đơn. Hàm chỉ đọc dữ liệu; kiểu con trỏ này cần thiết vì `Invoice::getTicketAt()` hiện chưa có overload `const`. Ném ngoại lệ nếu TicketRepository chưa nạp, không có vé, liên kết sai, trạng thái/tiền hoàn sai hoặc tổng tiền vé khác hóa đơn.
-
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra TicketRepository đã load
-    |
-    v
-Lấy vé theo invoiceId
-    |
-    v
-Danh sách rỗng hoặc số vé lệch: throw
-    |
-    v
-Kiểm tra ID, liên kết, suất và số tiền từng vé
-    |
-    v
-Đối chiếu vé trong danh sách của Invoice
-    |
-    v
-Kiểm tra trạng thái SOLD/CANCELLED và tiền hoàn
-    |
-    v
-Cộng paidAmount; so với totalAmount
-    |
-    v
-Trả danh sách vé hợp lệ
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
-vector<Ticket*> InvoiceService::getValidTickets(Invoice* invoice)
+vector<const Ticket*> InvoiceService::getValidTickets(Invoice* invoice)
 {
     if (!ticketRepo.isLoaded())
     {
         throw runtime_error("Chua nap du lieu ve");
     }
-    vector<Ticket*> tickets = ticketRepo.getByInvoice(invoice->getInvoiceId());
+    vector<const Ticket*> tickets;
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* ticket = ticketRepo.getAt(i);
+        if (ticket == nullptr)
+        {
+            throw runtime_error("Du lieu ve khong nhat quan");
+        }
+        if (ticket->getInvoiceId() == invoice->getInvoiceId())
+        {
+            tickets.push_back(ticket);
+        }
+    }
     if (tickets.empty() || invoice->getTicketCount() != static_cast<int>(tickets.size()))
     {
         throw runtime_error("Hoa don khong co ve hoac lien ket ve khong nhat quan");
     }
-```
-
-`getByInvoice()` đọc vé đang nằm trong Repository. Hóa đơn phải có ít nhất một vé; `static_cast<int>` đổi `size_t` của vector sang `int` để so với `getTicketCount()`. Hai danh sách lệch số lượng là dữ liệu bất nhất.
-
-**Bước 2.**
-
-```cpp
     double paidTotal = 0;
-    for (Ticket* ticket : tickets)
+    for (const Ticket* ticket : tickets)
     {
-        if (ticket == nullptr || ticket->getInvoice() != invoice ||
+        if (ticket->getInvoice() != invoice ||
             ticket->getInvoiceId() != invoice->getInvoiceId() ||
             ticket->getShowtimeId() != invoice->getShowtimeId() ||
             !isfinite(ticket->getPaidAmount()) || ticket->getPaidAmount() < 0 ||
@@ -489,13 +216,6 @@ vector<Ticket*> InvoiceService::getValidTickets(Invoice* invoice)
         {
             throw runtime_error("Du lieu ve khong nhat quan");
         }
-```
-
-Mỗi vé phải liên kết đúng Invoice, có cùng ID hóa đơn và suất, tiền trả/hoàn là số hữu hạn không âm. `isfinite()` loại NaN/vô cực trước phép tính; nếu sai, ném lỗi trước khi dùng số tiền.
-
-**Bước 3.**
-
-```cpp
         bool linked = false;
         for (int i = 0; i < invoice->getTicketCount(); i++)
         {
@@ -509,13 +229,6 @@ Mỗi vé phải liên kết đúng Invoice, có cùng ID hóa đơn và suất,
         {
             throw runtime_error("Ve khong nam trong danh sach cua hoa don");
         }
-```
-
-Kiểm tra từng con trỏ Ticket thực sự nằm trong danh sách liên kết của Invoice. Dù con trỏ `ticket->getInvoice()` đúng, thiếu liên kết ở chiều ngược lại vẫn là trạng thái sai. `break` dừng vòng trong khi đã tìm thấy vé.
-
-**Bước 4.**
-
-```cpp
         if (ticket->getStatus() == TicketStatus::SOLD)
         {
             if (ticket->getRefundAmount() != 0)
@@ -536,13 +249,6 @@ Kiểm tra từng con trỏ Ticket thực sự nằm trong danh sách liên kế
         }
         paidTotal += ticket->getPaidAmount();
     }
-```
-
-Vé SOLD không được có tiền hoàn; vé CANCELLED phải hoàn đúng `paidAmount`. `fabs()` lấy độ lệch tuyệt đối, ngưỡng nhỏ cho sai số `double`. Enum khác hai trạng thái hợp lệ gây lỗi. `paidTotal` cộng giá thực trả gốc, kể cả vé đã hủy, để đối chiếu tổng hóa đơn lịch sử.
-
-**Bước 5.**
-
-```cpp
     if (!isfinite(invoice->getTotalAmount()) || invoice->getTotalAmount() < 0 ||
         !isfinite(paidTotal) ||
         fabs(paidTotal - invoice->getTotalAmount()) > 0.00001)
@@ -551,49 +257,96 @@ Vé SOLD không được có tiền hoàn; vé CANCELLED phải hoàn đúng `pa
     }
     return tickets;
 }
-```
 
-Tổng tiền hóa đơn phải hữu hạn, không âm và bằng tổng `paidAmount` của các vé trong sai số nhỏ. Lỗi bị ném thay vì trả một trạng thái hoặc số tiền có vẻ hợp lệ. Hàm chỉ trả con trỏ mượn, không thay đổi Ticket/Invoice.
+double InvoiceService::calculateRefundAmount(Invoice* invoice)
+{
+    vector<const Ticket*> tickets = getValidTickets(invoice);
+    double refund = 0;
+    for (const Ticket* ticket : tickets)
+    {
+        if (ticket->getStatus() == TicketStatus::CANCELLED)
+        {
+            refund += ticket->getRefundAmount();
+        }
+    }
+    if (!isfinite(refund) || refund > invoice->getTotalAmount() + 0.00001)
+    {
+        throw runtime_error("Tong tien hoan vuot tien hoa don");
+    }
+    return refund;
+}
 
-## 9. getInvoiceStatus() — trạng thái hóa đơn
+const Invoice* InvoiceService::findInvoiceById(const string& invoiceId)
+{
+    return findAccessibleInvoice(invoiceId);
+}
 
-### A. Tổng quan
+bool compareInvoices(const Invoice* first, const Invoice* second)
+{
+    if (first->getCreatedAt() != second->getCreatedAt())
+    {
+        return first->getCreatedAt() > second->getCreatedAt();
+    }
+    return first->getInvoiceId() < second->getInvoiceId();
+}
 
-Nhận `invoiceId`, trả `InvoiceStatus`: `ACTIVE` nếu mọi vé SOLD, `CANCELLED` nếu mọi vé CANCELLED, còn lại `PARTIALLY_CANCELLED`. Hóa đơn/vé lỗi ném ngoại lệ; trạng thái không lưu vào TXT.
+vector<const Invoice*> InvoiceService::getInvoiceHistory(const string& from,
+                                                        const string& to,
+                                                        const string& staffId,
+                                                        const string& memberId)
+{
+    const User& user = requireViewPermission();
+    if (!invoiceRepo.isLoaded())
+    {
+        throw runtime_error("Chua nap du lieu hoa don");
+    }
+    if (!Validator::isValidDateTime(from) ||
+        !Validator::isValidDateTime(to) ||
+        !DateTime::isBefore(from, to))
+    {
+        throw invalid_argument("Khoang thoi gian khong hop le");
+    }
+    if (!authService.hasPermission("INVOICE_VIEW_ALL"))
+    {
+        string todayStart = DateTime::getCurrentDateTime().substr(0, 10) + "T00:00:00";
+        string tomorrowStart = DateTime::addMinutes(todayStart, 24 * 60);
+        if (from < todayStart || to > tomorrowStart)
+        {
+            throw invalid_argument("Chi duoc liet ke hoa don trong ngay hien tai");
+        }
+        if (!staffId.empty() && staffId != user.getUserId())
+        {
+            throw runtime_error("Khong duoc loc hoa don cua nhan vien khac");
+        }
+    }
+    vector<const Invoice*> result;
+    for (int i = 0; i < invoiceRepo.count(); i++)
+    {
+        const Invoice* invoice = invoiceRepo.getAt(i);
+        if (invoice == nullptr || !Validator::isValidDateTime(invoice->getCreatedAt()))
+        {
+            throw runtime_error("Du lieu hoa don khong nhat quan");
+        }
+        if (invoice->getCreatedAt() < from || invoice->getCreatedAt() >= to ||
+            !canViewInvoice(invoice) ||
+            (!staffId.empty() && invoice->getStaffId() != staffId) ||
+            (!memberId.empty() && invoice->getMemberId() != memberId))
+        {
+            continue;
+        }
+        result.push_back(invoice);
+    }
+    sort(result.begin(), result.end(), compareInvoices);
+    return result;
+}
 
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Lấy Invoice hợp lệ và vé đã đối chiếu
-    |
-    v
-Đếm SOLD và CANCELLED
-    |
-    v
-Không có vé hủy: ACTIVE
-    |
-    v
-Không còn vé bán: CANCELLED
-    |
-    v
-Còn cả hai: PARTIALLY_CANCELLED
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
 InvoiceStatus InvoiceService::getInvoiceStatus(const string& invoiceId)
 {
     Invoice* invoice = requireInvoice(invoiceId);
-    vector<Ticket*> tickets = getValidTickets(invoice);
+    vector<const Ticket*> tickets = getValidTickets(invoice);
     int soldCount = 0;
     int cancelledCount = 0;
-    for (Ticket* ticket : tickets)
+    for (const Ticket* ticket : tickets)
     {
         if (ticket->getStatus() == TicketStatus::SOLD)
         {
@@ -604,13 +357,6 @@ InvoiceStatus InvoiceService::getInvoiceStatus(const string& invoiceId)
             cancelledCount++;
         }
     }
-```
-
-`requireInvoice()` bảo đảm quyền và mã tồn tại; `getValidTickets()` loại danh sách rỗng hoặc bất nhất. Vòng lặp chỉ đếm hai trạng thái đã xác thực nên không cần một giá trị trạng thái dự phòng.
-
-**Bước 2.**
-
-```cpp
     if (cancelledCount == 0)
     {
         return InvoiceStatus::ACTIVE;
@@ -621,119 +367,22 @@ InvoiceStatus InvoiceService::getInvoiceStatus(const string& invoiceId)
     }
     return InvoiceStatus::PARTIALLY_CANCELLED;
 }
-```
 
-Nếu không có vé hủy thì mọi vé còn SOLD; nếu không còn vé SOLD thì mọi vé đã hủy. Trường hợp còn cả hai trả trạng thái hủy một phần. Enum được tính tại lúc gọi, không thêm trường vào Model/TXT.
-
-## 10. getRefundAmount() — tổng tiền hoàn
-
-### A. Tổng quan
-
-Nhận `invoiceId`, trả tổng `refundAmount` của Ticket CANCELLED bằng `double` VND. Vé SOLD không cộng; dữ liệu bất nhất ném ngoại lệ. Hàm không dùng bảng giá hiện tại và không ghi TXT.
-
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Lấy Invoice và danh sách vé hợp lệ
-    |
-    v
-Cộng refundAmount của vé CANCELLED
-    |
-    v
-Kiểm tra tổng hoàn hữu hạn, không vượt tổng gốc
-    |
-    v
-Trả tiền hoàn
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
 double InvoiceService::getRefundAmount(const string& invoiceId)
 {
     Invoice* invoice = requireInvoice(invoiceId);
-    vector<Ticket*> tickets = getValidTickets(invoice);
-    double refund = 0;
-    for (Ticket* ticket : tickets)
-    {
-        if (ticket->getStatus() == TicketStatus::CANCELLED)
-        {
-            refund += ticket->getRefundAmount();
-        }
-    }
-```
-
-Hàm dùng snapshot tiền hoàn đã ghi trên từng vé hủy; vé còn SOLD không đóng góp vào tổng hoàn. `requireInvoice()` kiểm tra quyền; `getValidTickets()` kiểm tra liên kết và quy tắc hoàn từng vé.
-
-**Bước 2.**
-
-```cpp
-    if (!isfinite(refund) || refund > invoice->getTotalAmount() + 0.00001)
-    {
-        throw runtime_error("Tong tien hoan vuot tien hoa don");
-    }
-    return refund;
+    return calculateRefundAmount(invoice);
 }
-```
 
-Cộng nhiều `double` có thể tạo sai số nhỏ, nên so sánh với tổng gốc bằng biên `0.00001`. Tổng không hữu hạn hoặc vượt tiền hóa đơn là lỗi, không được trả `0` để che giấu.
-
-## 11. getRemainingAmount() — tiền còn lại
-
-### A. Tổng quan
-
-Nhận `invoiceId`, trả `invoice.totalAmount - refundAmount` bằng VND. Không sửa tổng tiền gốc; dữ liệu bất nhất ném ngoại lệ.
-
-### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Lấy Invoice hợp lệ
-    |
-    v
-Tính tiền hoàn bằng getRefundAmount()
-    |
-    v
-Lấy tổng gốc trừ tiền hoàn
-    |
-    v
-Giá trị không hữu hạn hoặc âm đáng kể: throw
-    |
-    v
-Làm tròn sai số âm rất nhỏ về 0
-    |
-    v
-Trả tiền còn lại
-```
-
-### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1.**
-
-```cpp
 double InvoiceService::getRemainingAmount(const string& invoiceId)
 {
     Invoice* invoice = requireInvoice(invoiceId);
-    double refund = getRefundAmount(invoiceId);
+    double refund = calculateRefundAmount(invoice);
     double remaining = invoice->getTotalAmount() - refund;
     if (!isfinite(remaining) || remaining < -0.00001)
     {
         throw runtime_error("Tien con lai cua hoa don khong hop le");
     }
-```
-
-`getRefundAmount()` dùng lại toàn bộ kiểm tra quyền và dữ liệu vé. Hóa đơn giữ nguyên tổng tiền gốc để tra lịch sử. Nếu kết quả không hữu hạn hoặc âm vượt dung sai thì ném lỗi.
-
-**Bước 2.**
-
-```cpp
     if (remaining < 0)
     {
         remaining = 0;
@@ -742,8 +391,277 @@ double InvoiceService::getRemainingAmount(const string& invoiceId)
 }
 ```
 
-Sai số `double` sát 0 có thể tạo giá trị âm rất nhỏ sau phép trừ; nhánh này đưa đúng trường hợp đó về 0. Mọi âm đáng kể đã bị từ chối ở bước trước, nên đây không phải giá trị thay thế cho lỗi.
+## 5. Giải thích từng hàm
 
-## 12. Kiểm thử và giới hạn
+### 5.1. Constructor
 
-`tests/test_invoice_service.cpp` dùng TXT tạm và đã chạy thực tế: **37 PASS, 0 FAIL**. Test bao phủ RBAC, phạm vi Staff, lọc và sắp xếp, ba trạng thái, hoàn một phần/toàn bộ, Repository chưa nạp, dữ liệu bất nhất và xác nhận truy vấn không ghi TXT. Service chỉ đọc dữ liệu đã nạp; nó không xử lý transaction đa file hay tự sửa dữ liệu lịch sử lỗi.
+**Tổng quan:**
+
+Nhận ba dependency bằng tham chiếu, không trả kết quả.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Nhận dependency -> khởi tạo ba tham chiếu -> kết thúc
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Danh sách khởi tạo sau dấu `:` gắn từng thuộc tính với đối tượng được truyền vào. Không copy Repository, không load, không cấp phát. Các dependency phải sống lâu hơn Service.
+
+### 5.2. requireViewPermission()
+
+**Tổng quan:**
+
+Không có tham số; trả const User& nếu có quyền xem, nếu không ném lỗi.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Có ALL?
+  Có -> requirePermission(ALL) -> User
+  Không -> requirePermission(OWN) -> User hoặc exception
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`hasPermission` kiểm tra quyền thực tế; nhánh ALL ưu tiên phạm vi rộng. `requirePermission` kiểm tra đăng nhập và quyền, trả tham chiếu User. Không cần requireLogin riêng, không xét role.
+
+### 5.3. canViewInvoice()
+
+**Tổng quan:**
+
+Nhận con trỏ hóa đơn; trả bool cho phạm vi xem.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Lấy User -> null? -> false
+  Có ALL? -> true
+  Có OWN và staffId trùng UserId? -> true; ngược lại false
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`getCurrentUser` tra phiên hiện tại. Kiểm tra null trước dereference. `&&` yêu cầu đồng thời có OWN và mã người lập trùng mã tài khoản. Hàm không áp giới hạn ngày vì tra mã cũ được phép.
+
+### 5.4. findAccessibleInvoice()
+
+**Tổng quan:**
+
+Nhận invoiceId; trả Invoice* nội bộ hoặc nullptr, ném lỗi nếu không đủ quyền/chưa load.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Kiểm tra quyền -> loaded? không: exception
+  Tìm ID -> null: nullptr
+  Được xem? không: exception
+  Trả invoice
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Kiểm tra quyền trước truy vấn. `findById` trả con trỏ mượn; không delete. `canViewInvoice` chặn truy cập hóa đơn ngoài phạm vi. Giữ con trỏ mutable nội bộ để gọi getTicketAt chưa const.
+
+### 5.5. requireInvoice()
+
+**Tổng quan:**
+
+Nhận invoiceId; bắt buộc có hóa đơn hợp lệ về quyền.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+findAccessibleInvoice -> null? exception : invoice
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Dùng helper chung thay vì gọi public trả const. `invalid_argument` kèm mã giúp phân biệt đầu vào không tồn tại với lỗi quyền hoặc dữ liệu. Không bắt và nuốt exception.
+
+### 5.6. getValidTickets()
+
+**Tổng quan:**
+
+Nhận Invoice* đã được requireInvoice xác nhận; trả vector<const Ticket*> hoặc runtime_error.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+TicketRepo loaded? không: exception
+  Duyệt toàn bộ TicketRepo -> null: exception
+  Lọc invoiceId -> vector
+  Rỗng/sai số lượng? -> exception
+  Duyệt vé: kiểm tra liên kết, tiền, trạng thái -> sai: exception
+  Đối chiếu tổng paid -> sai: exception
+  Trả vector
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`count/getAt` thay getByInvoice đã bỏ. Null ở bất kỳ vị trí nào bị chặn trước khi đọc mã. `push_back` lưu con trỏ mượn, không sao chép Ticket. `static_cast<int>` đổi kiểu size_t để so số lượng với getTicketCount. Vòng range-for kiểm tra con trỏ Invoice và hai mã, `isfinite` loại NaN/vô cực, so với 0 loại số âm. Vòng lặp bên trong tìm đúng địa chỉ vé trong danh sách Invoice, `break` dừng khi thấy; không thấy thì lỗi. SOLD phải refund bằng 0; CANCELLED dùng `fabs` so chênh lệch tuyệt đối với 0.000001; enum khác bị từ chối. `paidTotal` cộng mọi vé kể cả đã hủy, cuối cùng kiểm tra hữu hạn và sai số 0.00001 so tổng gốc. Không sửa hoặc giải phóng vé.
+
+### 5.7. calculateRefundAmount()
+
+**Tổng quan:**
+
+Nhận Invoice* đã xác nhận; trả tổng hoàn double.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+getValidTickets -> cộng refund của CANCELLED
+  Tổng không hữu hạn/vượt tổng gốc + sai số? -> exception
+  Trả refund
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Vector chứa vé đã kiểm tra. Vòng range-for chỉ cộng vé CANCELLED; SOLD không đóng góp. Kiểm tra isfinite sau cộng để phát hiện tràn, giữ dung sai tổng 0.00001. Helper không kiểm tra quyền riêng vì chỉ gọi sau requireInvoice.
+
+### 5.8. findInvoiceById()
+
+**Tổng quan:**
+
+Nhận mã, trả const Invoice* hoặc nullptr.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+findAccessibleInvoice -> trả con trỏ const
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Chuyển ngầm Invoice* sang const Invoice* khi trả về; không cast bỏ const, không tạo bản sao. Quyền và lỗi được xử lý ở helper.
+
+### 5.9. compareInvoices()
+
+**Tổng quan:**
+
+Nhận hai con trỏ không null; trả bool thứ tự cho sort.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+createdAt khác? -> thời gian lớn hơn đứng trước
+  Bằng nhau -> invoiceId nhỏ hơn đứng trước
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Chuỗi DateTime chuẩn có thứ tự từ điển trùng thời gian. Dùng > cho ngày giảm dần, < cho mã tăng dần. Khi cả hai khóa bằng nhau trả false, phù hợp comparator strict weak ordering. Không sửa đối tượng.
+
+### 5.10. getInvoiceHistory()
+
+**Tổng quan:**
+
+Nhận from/to và hai mã lọc tùy chọn; trả vector<const Invoice*>.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Kiểm tra quyền/load/khoảng -> sai: exception
+  Không ALL? -> kiểm tra ngày và staffId -> sai: exception
+  Duyệt Invoice -> null/ngày sai: exception
+  Ngoài khoảng/phạm vi/bộ lọc? -> continue
+  Thêm kết quả -> sort -> trả vector
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`requireViewPermission` trả User hiện tại. Validator kiểm tra hai chuỗi và isBefore yêu cầu from < to. Với OWN, substr(0,10) lấy ngày, nối T00:00:00; addMinutes 1440 tính đầu ngày sau. Chặn from trước ngày hoặc to sau ngày; mã staff khác mình bị từ chối. Vòng count/getAt kiểm tra null và ngày trước lọc. Điều kiện `||` loại bản ghi trước from, từ to trở đi, ngoài quyền hoặc không khớp mã lọc khác rỗng. `continue` bỏ bản ghi; push_back lưu con trỏ. `sort` từ begin đến end dùng comparator, vector rỗng hợp lệ.
+
+### 5.11. getInvoiceStatus()
+
+**Tổng quan:**
+
+Nhận mã; trả enum InvoiceStatus.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+requireInvoice -> getValidTickets -> đếm SOLD/CANCELLED
+  cancelledCount == 0? -> ACTIVE
+  soldCount == 0? -> CANCELLED
+  Còn lại -> PARTIALLY_CANCELLED
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Hai biến đếm bắt đầu 0. Vòng range-for phân loại; else an toàn vì helper đã loại enum sai và hóa đơn rỗng. Hai nhánh return sớm phân biệt toàn SOLD và toàn CANCELLED; còn lại là hỗn hợp. Không lưu trạng thái.
+
+### 5.12. getRefundAmount()
+
+**Tổng quan:**
+
+Nhận mã; trả tổng hoàn double.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+requireInvoice -> calculateRefundAmount -> trả kết quả
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Chỉ tra quyền và hóa đơn một lần. Helper kiểm tra vé và cộng tiền. Exception truyền lên caller.
+
+### 5.13. getRemainingAmount()
+
+**Tổng quan:**
+
+Nhận mã; trả tiền còn lại double.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+requireInvoice -> calculateRefundAmount -> tổng gốc - hoàn
+  Không hữu hạn hoặc < -0.00001? -> exception
+  Âm nhỏ? -> 0
+  Trả remaining
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Dùng cùng helper thay vì gọi lại public getRefundAmount. Phép trừ giữ công thức cũ. isfinite loại kết quả không hợp lệ; âm vượt dung sai báo lỗi, âm nhỏ do sai số được đưa về 0. Không cập nhật totalAmount.
+
+## 6. Nội dung thay đổi và điểm cần chốt
+
+- 3 thuộc tính, 6 private, 5 public, 1 constructor, 1 hàm tự do. Không thay Model, Repository, TXT hay Service khác.
+- DIP/DI, Permission-only; ALL ưu tiên OWN. Không thêm giới hạn ngày cho tra mã.
+- Hai kiểu trả public đổi sang const; caller GUI cần đồng bộ. Const không bảo đảm bất biến sâu vì Model vẫn có getter trả con trỏ mutable; không thay Model trong lượt này.
+- Giữ comparator tự do và dung sai số thực cũ. Hai helper mới tránh lặp truy vấn và tính tiền hoàn.
+- Duyệt toàn bộ TicketRepo; null ngoài hóa đơn đang xem cũng báo lỗi. Đối chiếu số lượng và membership giữ logic cũ, không phải kiểm toán toàn bộ dữ liệu hoặc phát hiện mọi trường hợp trùng con trỏ trong Repository giả. Giả định Repository thực bảo đảm ID duy nhất. Duyệt lồng và getAt trên danh sách liên kết có thể tốn thời gian.
+- getValidTickets/calculateRefundAmount chỉ nhận Invoice* khác null từ requireInvoice. Tra cứu và lịch sử không yêu cầu TicketRepo đã load vì không tính toán vé.
+- Không tự load/save, không chuyển quyền sở hữu con trỏ. Mã nguồn khớp Markdown 100%; biên dịch C++17 và kiểm thử thành công ngày 29/11/2026.
+
+## 7. Kiểm thử
+
+Đã tạo `tests/test_invoice_service.cpp` sau khi CHỐT MARKDOWN và triển khai. Dùng C++17, UserRepository và bảng quyền thực với TXT tạm, fake IRepository cho Invoice/Ticket để mô phỏng dữ liệu lỗi. Không ghi dữ liệu vận hành.
+
+| Nhóm | Trường hợp đã kiểm thử và cần kiểm thử bổ sung |
+|---|---|
+| DIP/DI | Khởi tạo qua interface; kiểu trả const; đủ 5 API |
+| Quyền | Chưa login, vô hiệu hóa, không quyền, ADMIN chỉ OWN, STAFF chỉ ALL, cả hai quyền; kiểm tra cả 5 API |
+| Tra mã | OWN xem mã cũ của mình, từ chối người khác; ALL xem mọi mã; thiếu ID trả null hoặc invalid_argument tùy API |
+| Lịch sử | from inclusive, to exclusive; ngày sai, from >= to; OWN ngoài ngày hoặc lọc staff khác bị chặn; ALL nhiều ngày; lọc member/staff, rỗng, cùng giây sắp mã tăng |
+| Load | InvoiceRepo chưa load; TicketRepo chưa load chỉ chặn tính toán; truy vấn vẫn hoạt động khi TicketRepo chưa load |
+| Liên kết | Hóa đơn rỗng, số lượng lệch, null Ticket/Invoice, sai con trỏ Invoice, sai mã suất, vé không có trong danh sách liên kết |
+| Tiền | NaN, infinity, âm, tổng lệch, SOLD có hoàn, CANCELLED hoàn sai, enum sai; sai số quanh hai ngưỡng; tổng hoàn vượt tổng gốc; âm nhỏ được clamp |
+| Trạng thái | Toàn SOLD, hỗn hợp, toàn CANCELLED; tiền hoàn và còn lại tương ứng |
+| Không ghi | Không gọi add/update/remove/save; tổng gốc và vé giữ nguyên |
+| Hồi quy | Chạy riêng 8 Service trước đó, mốc 360 PASS, 0 FAIL theo báo cáo ngày 29/11/2026 |
+
+Thứ tự nạp thực: Movie/Room trước Showtime; Room trước Seat; User/Member/Showtime trước Invoice; Showtime/Seat/Invoice trước Ticket. Hủy đối tượng theo thứ tự ngược. Auth cần User và bảng quyền đã load.
+
+Biên dịch từng test với dependency cần thiết, loại main/GUI và Service chưa refactor không tương thích. Báo PASS/FAIL/Total/exit code từng test, tổng hồi quy và giới hạn chưa kiểm thử. Kết quả thực tế ngày 29/11/2026: biên dịch C++17 thành công; `tests/test_invoice_service.cpp` Passed: 34, Failed: 0, Total: 34. Hồi quy riêng cả 9 Service đạt 394 PASS, 0 FAIL; tất cả exit code 0. Giới hạn: chưa tích hợp InvoiceRepository/TicketRepository thực, chưa tạo được liên kết sai mã suất qua API Model và chưa kiểm tra chính xác tại hai ngưỡng sai số.
+
+## 8. Bàn giao
+
+- [x] Rà soát và CHỐT MARKDOWN.
+- [x] Triển khai hai file nguồn khớp mục 4, biên dịch cú pháp C++17 thành công ngày 29/11/2026 với các dependency cần thiết.
+- [x] Viết và chạy `tests/test_invoice_service.cpp`: 34/34 PASS; hồi quy chín Service: 394/394 PASS, tất cả exit code 0.
+- [x] Cập nhật tài liệu và tiến độ; hoàn thành InvoiceService trong phạm vi đã kiểm thử, ghi rõ ba giới hạn kiểm thử.
+- [ ] Người dùng commit/push; tiếp theo BookingService.
