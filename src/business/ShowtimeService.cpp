@@ -1,45 +1,117 @@
-#include "../utils/IdGenerator.h"
-#include <vector>
 #include "ShowtimeService.h"
 #include "../utils/DateTime.h"
+#include "../utils/IdGenerator.h"
 #include "../utils/Validator.h"
+#include <stdexcept>
+#include <vector>
 using namespace std;
 
-
-ShowtimeService::ShowtimeService(ShowtimeRepository& showtimeRepo, MovieRepository& movieRepo, RoomRepository& roomRepo, AuthService& authService)
+ShowtimeService::ShowtimeService(IRepository<Showtime>& showtimeRepo,
+                                 IRepository<Movie>& movieRepo,
+                                 IRepository<Ticket>& ticketRepo,
+                                 IRepository<Invoice>& invoiceRepo,
+                                 AuthService& authService)
     : showtimeRepo(showtimeRepo),
       movieRepo(movieRepo),
-      roomRepo(roomRepo),
+      ticketRepo(ticketRepo),
+      invoiceRepo(invoiceRepo),
       authService(authService)
-{}
+{
+}
 
 bool ShowtimeService::isValidSchedule(const Showtime& showtime)
 {
-    Movie* movie = movieRepo.findById(showtime.getMovieId());
+    const Movie* movie = movieRepo.findById(showtime.getMovieId());
     if (movie == nullptr)
     {
         return false;
     }
     const string& startAt = showtime.getStartAt();
-    if (!Validator::isValidDateTime(startAt))
+    if (!Validator::isValidDateTime(startAt) ||
+        !DateTime::isBefore(DateTime::getCurrentDateTime(), startAt))
     {
         return false;
     }
-    // Suat chieu phai bat dau trong tuong lai
-    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), startAt))
-    {
-        return false;
-    }
-    // Ngay chieu nam trong khoang phat hanh phim
     string showDate = startAt.substr(0, 10);
     if (showDate < movie->getReleaseDate() ||
         showDate > movie->getEndDate())
     {
         return false;
     }
-    // Thoi gian ket thuc phai khop thoi luong phim
     string expectedEnd = DateTime::addMinutes(startAt, movie->getDurationMinutes());
     return showtime.getEndAt() == expectedEnd;
+}
+
+bool ShowtimeService::hasTicketHistory(const string& showtimeId)
+{
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* item = ticketRepo.getAt(i);
+        if (item == nullptr)
+        {
+            throw runtime_error("Du lieu Ticket khong hop le");
+        }
+        const Showtime* linked = showtimeRepo.findById(item->getShowtimeId());
+        if (linked == nullptr || linked != item->getShowtime())
+        {
+            throw runtime_error("Lien ket Ticket-Showtime khong hop le");
+        }
+        if (item->getShowtimeId() == showtimeId)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ShowtimeService::hasSoldTicket(const string& showtimeId)
+{
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* item = ticketRepo.getAt(i);
+        if (item == nullptr)
+        {
+            throw runtime_error("Du lieu Ticket khong hop le");
+        }
+        const Showtime* linked = showtimeRepo.findById(item->getShowtimeId());
+        if (linked == nullptr || linked != item->getShowtime())
+        {
+            throw runtime_error("Lien ket Ticket-Showtime khong hop le");
+        }
+        if (item->getStatus() != TicketStatus::SOLD &&
+            item->getStatus() != TicketStatus::CANCELLED)
+        {
+            throw runtime_error("Trang thai Ticket khong hop le");
+        }
+        if (item->getShowtimeId() == showtimeId &&
+            item->getStatus() == TicketStatus::SOLD)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ShowtimeService::hasInvoiceHistory(const string& showtimeId)
+{
+    for (int i = 0; i < invoiceRepo.count(); i++)
+    {
+        const Invoice* item = invoiceRepo.getAt(i);
+        if (item == nullptr)
+        {
+            throw runtime_error("Du lieu Invoice khong hop le");
+        }
+        const Showtime* linked = showtimeRepo.findById(item->getShowtimeId());
+        if (linked == nullptr || linked != item->getShowtime())
+        {
+            throw runtime_error("Lien ket Invoice-Showtime khong hop le");
+        }
+        if (item->getShowtimeId() == showtimeId)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool ShowtimeService::load()
@@ -55,26 +127,20 @@ bool ShowtimeService::save()
 bool ShowtimeService::addShowtime(Showtime* showtime)
 {
     authService.requirePermission("SHOWTIME_ADD");
-
-    if (!showtimeRepo.isLoaded() ||
-        !movieRepo.isLoaded() ||
-        !roomRepo.isLoaded() ||
+    if (!showtimeRepo.isLoaded() || !movieRepo.isLoaded() ||
         showtime == nullptr)
     {
         return false;
     }
-    if (showtime->getStatus() != ShowtimeStatus::SCHEDULED)
-    {
-        return false;
-    }
-    if (!isValidSchedule(*showtime))
+    if (showtime->getStatus() != ShowtimeStatus::SCHEDULED ||
+        !isValidSchedule(*showtime))
     {
         return false;
     }
     vector<string> existingIds;
     for (int i = 0; i < showtimeRepo.count(); i++)
     {
-        Showtime* current = showtimeRepo.getAt(i);
+        const Showtime* current = showtimeRepo.getAt(i);
         if (current == nullptr)
         {
             return false;
@@ -88,7 +154,6 @@ bool ShowtimeService::addShowtime(Showtime* showtime)
                                          showtime->getStartAt(),
                                          showtime->getEndAt(),
                                          showtime->getStatus());
-
     try
     {
         if (!showtimeRepo.add(newShowtime))
@@ -108,22 +173,21 @@ bool ShowtimeService::addShowtime(Showtime* showtime)
 bool ShowtimeService::updateShowtime(const Showtime& newValues)
 {
     authService.requirePermission("SHOWTIME_UPDATE");
-    Showtime* current = showtimeRepo.findById(newValues.getShowtimeId());
-    if (current == nullptr)
+    if (!showtimeRepo.isLoaded() || !movieRepo.isLoaded() ||
+        !ticketRepo.isLoaded())
     {
         return false;
     }
-    // Khong sua suat da huy
-    if (current->getStatus() != ShowtimeStatus::SCHEDULED || newValues.getStatus() != ShowtimeStatus::SCHEDULED)
+    const Showtime* current = showtimeRepo.findById(newValues.getShowtimeId());
+    if (current == nullptr ||
+        current->getStatus() != ShowtimeStatus::SCHEDULED ||
+        newValues.getStatus() != ShowtimeStatus::SCHEDULED)
     {
         return false;
     }
-    // Khong sua suat da bat dau
-    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt()))
-    {
-        return false;
-    }
-    if (!isValidSchedule(newValues))
+    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt()) ||
+        hasTicketHistory(current->getShowtimeId()) ||
+        !isValidSchedule(newValues))
     {
         return false;
     }
@@ -133,51 +197,43 @@ bool ShowtimeService::updateShowtime(const Showtime& newValues)
 bool ShowtimeService::cancelShowtime(const string& showtimeId)
 {
     authService.requirePermission("SHOWTIME_CANCEL");
-
-    if (!showtimeRepo.isLoaded())
+    if (!showtimeRepo.isLoaded() || !ticketRepo.isLoaded())
     {
         return false;
     }
-    Showtime* current = showtimeRepo.findById(showtimeId);
-    if (current == nullptr)
+    const Showtime* current = showtimeRepo.findById(showtimeId);
+    if (current == nullptr || current->getStatus() != ShowtimeStatus::SCHEDULED)
     {
         return false;
     }
-    // Khong huy lai suat da huy
-    if (current->getStatus() != ShowtimeStatus::SCHEDULED)
+    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt()) ||
+        hasSoldTicket(showtimeId))
     {
         return false;
     }
-    // Chi huy suat chua bat dau
-    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt()))
-    {
-        return false;
-    }
-
-    // TODO: Kiem tra khong con ve SOLD khi co TicketRepository.
-    // Hien tai chua du thong tin de huy suat an toan.
-    return false;
+    Showtime newValues(current->getShowtimeId(),
+                       current->getMovieId(),
+                       current->getRoomId(),
+                       current->getStartAt(),
+                       current->getEndAt(),
+                       ShowtimeStatus::CANCELLED);
+    return showtimeRepo.update(newValues);
 }
 
 bool ShowtimeService::removeShowtime(const string& showtimeId)
 {
     authService.requirePermission("SHOWTIME_DELETE");
-
-    if (!showtimeRepo.isLoaded())
+    if (!showtimeRepo.isLoaded() || !ticketRepo.isLoaded() ||
+        !invoiceRepo.isLoaded())
     {
         return false;
     }
-
-    Showtime* current = showtimeRepo.findById(showtimeId);
-
-    if (current == nullptr)
+    if (showtimeRepo.findById(showtimeId) == nullptr ||
+        hasTicketHistory(showtimeId) || hasInvoiceHistory(showtimeId))
     {
         return false;
     }
-
-    // TODO: Chi duoc xoa khi suat chua tung co ve.
-    // Chua co TicketRepository de xac minh dieu kien nay.
-    return false;
+    return showtimeRepo.removeById(showtimeId);
 }
 
 const Showtime* ShowtimeService::findShowtimeById(const string& showtimeId)

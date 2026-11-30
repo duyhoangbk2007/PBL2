@@ -1,355 +1,256 @@
 # ShowtimeService
 
+> Trạng thái: CHỐT MARKDOWN — đã triển khai và hoàn thành trong phạm vi kiểm thử ngày 29/11/2026.
+
 ## 1. Tổng quan
 
-`ShowtimeService` là lớp thuộc tầng **Business Logic**, chịu trách nhiệm xử lý nghiệp vụ quản lý suất chiếu trong hệ thống rạp chiếu phim.
+`ShowtimeService` thuộc tầng Business Logic, quản lý suất chiếu, phân quyền, lịch phát hành, thời lượng và bảo vệ lịch sử Ticket/Invoice. Repository quản lý CRUD, TXT, tham chiếu Movie/Room và trùng lịch.
 
-Lớp sử dụng `ShowtimeRepository` để lưu trữ và truy xuất suất chiếu, `MovieRepository` để đối chiếu thông tin phim, `RoomRepository` làm phụ thuộc phục vụ nghiệp vụ liên quan đến phòng và `AuthService` để kiểm tra quyền người dùng.
+Cơ sở: commit `04b93e6` nhánh `refactor/Kiet`, `business_rules.md` mục 2, thiết kế đã thống nhất.
 
-`ShowtimeService` **không trực tiếp đọc/ghi file TXT**. Các kiểm tra về dữ liệu, tham chiếu phim/phòng và trùng lịch ở tầng Repository vẫn phải được thực hiện; Service bổ sung kiểm tra quyền và các điều kiện thời gian nghiệp vụ.
+File liên quan: `src/business/ShowtimeService.h`, `src/business/ShowtimeService.cpp`, `src/data_access/IRepository.h`, các Model/Repository Showtime, Movie, Ticket, Invoice, AuthService, DateTime, Validator, IdGenerator.
 
-**File liên quan:**
-- `src/business/ShowtimeService.h`
-- `src/business/ShowtimeService.cpp`
-- `src/business/AuthService.h`, `src/business/AuthService.cpp`
-- `src/data_access/ShowtimeRepository.h`, `src/data_access/ShowtimeRepository.cpp`
-- `src/data_access/MovieRepository.h`, `src/data_access/RoomRepository.h`
-- `src/models/Showtime.h`, `src/models/Showtime.cpp`
-- `src/utils/DateTime.h`, `src/utils/Validator.h`
-- `tests/test_showtime_service.cpp`
+## 2. Kiến trúc
 
-## 2. Trách nhiệm và phạm vi
+```text
+GUI --> ShowtimeService --> AuthService
+                |
+                +--> IRepository<Showtime> <-- ShowtimeRepository
+                +--> IRepository<Movie>    <-- MovieRepository
+                +--> IRepository<Ticket>   <-- TicketRepository
+                +--> IRepository<Invoice>  <-- InvoiceRepository
+```
 
-- Admin được tạo và cập nhật suất chiếu.
-- Admin được gọi các thao tác hủy/xóa suất, nhưng **hai hàm này hiện chưa hoàn thiện và luôn trả `false` sau khi kiểm tra điều kiện ban đầu**.
-- Người dùng đã đăng nhập hợp lệ (Admin hoặc Staff) được tra cứu suất chiếu.
-- Khi tạo/sửa, kiểm tra suất bắt đầu trong tương lai, ngày chiếu thuộc khoảng phát hành phim và thời gian kết thúc khớp thời lượng phim.
-- Chỉ cho phép tạo suất ở trạng thái `SCHEDULED`; không sửa suất đã hủy hoặc đã bắt đầu.
-- Giao việc kiểm tra tham chiếu, phòng/phim hợp lệ, xung đột lịch và thao tác dữ liệu cho `ShowtimeRepository`.
-- Không tự động hủy vé, không xóa vé hoặc hóa đơn khi thay đổi suất chiếu.
+DIP qua interface, DI qua constructor; không sở hữu dependency. ShowtimeRepository vẫn phụ thuộc Movie/Room để kiểm tra tồn tại, hoạt động và khoảng nghỉ 15 phút. Service không đọc ghi TXT trực tiếp.
 
-## 3. Thuộc tính và khởi tạo
+## 3. Thuộc tính và API
+
+| Thuộc tính | Ý nghĩa |
+|---|---|
+| `IRepository<Showtime>& showtimeRepo` | CRUD suất |
+| `IRepository<Movie>& movieRepo` | Lịch phát hành, thời lượng |
+| `IRepository<Ticket>& ticketRepo` | Lịch sử vé |
+| `IRepository<Invoice>& invoiceRepo` | Lịch sử hóa đơn |
+| `AuthService& authService` | Permission |
+
+| Hàm public | Permission | Kết quả |
+|---|---|---|
+| load | Không | bool |
+| save | Không | bool |
+| addShowtime | SHOWTIME_ADD | bool |
+| updateShowtime | SHOWTIME_UPDATE | bool |
+| cancelShowtime | SHOWTIME_CANCEL | bool |
+| removeShowtime | SHOWTIME_DELETE | bool |
+| findShowtimeById | SHOWTIME_VIEW | const Showtime* |
+| getShowtimeAt | SHOWTIME_VIEW | const Showtime* |
+| getShowtimeCount | SHOWTIME_VIEW | int |
+
+Bốn helper private: `isValidSchedule`, `hasTicketHistory`, `hasSoldTicket`, `hasInvoiceHistory`.
+
+### Quy tắc nghiệp vụ
+
+- Thêm/sửa: SCHEDULED, giờ bắt đầu tương lai, ngày chiếu trong khoảng phát hành (bao gồm hai đầu), kết thúc bằng bắt đầu cộng thời lượng phim. Repository kiểm tra phim/phòng hoạt động và trùng lịch.
+- Sửa: suất cũ chưa bắt đầu, chưa từng có Ticket; chặn cả update không đổi dữ liệu khi có vé.
+- Hủy: suất SCHEDULED chưa bắt đầu, không còn SOLD; giữ toàn bộ trường khác, không hủy vé hàng loạt.
+- Xóa: không có Ticket bất kể trạng thái và không có Invoice tham chiếu; không bắt buộc hủy trước hoặc giới hạn thời gian.
+- Thiếu quyền ném exception; điều kiện nghiệp vụ không đạt trả false; liên kết lịch sử sai ném runtime_error. Không tự save.
+
+## 4. Mã nguồn đã chốt
+
+### 4.1. ShowtimeService.h
 
 ```cpp
+#ifndef SHOWTIME_SERVICE_H
+#define SHOWTIME_SERVICE_H
+
+#include <string>
+#include "../data_access/IRepository.h"
+#include "../models/Showtime.h"
+#include "../models/Movie.h"
+#include "../models/Ticket.h"
+#include "../models/Invoice.h"
+#include "AuthService.h"
+
+class ShowtimeService
+{
 private:
-    ShowtimeRepository& showtimeRepo;
-    MovieRepository& movieRepo;
-    RoomRepository& roomRepo;
+    IRepository<Showtime>& showtimeRepo;
+    IRepository<Movie>& movieRepo;
+    IRepository<Ticket>& ticketRepo;
+    IRepository<Invoice>& invoiceRepo;
     AuthService& authService;
 
     bool isValidSchedule(const Showtime& showtime);
+    bool hasTicketHistory(const std::string& showtimeId);
+    bool hasSoldTicket(const std::string& showtimeId);
+    bool hasInvoiceHistory(const std::string& showtimeId);
+
+public:
+    ShowtimeService(IRepository<Showtime>& showtimeRepo,
+                    IRepository<Movie>& movieRepo,
+                    IRepository<Ticket>& ticketRepo,
+                    IRepository<Invoice>& invoiceRepo,
+                    AuthService& authService);
+    bool load();
+    bool save();
+    bool addShowtime(Showtime* showtime);
+    bool updateShowtime(const Showtime& newValues);
+    bool cancelShowtime(const std::string& showtimeId);
+    bool removeShowtime(const std::string& showtimeId);
+    const Showtime* findShowtimeById(const std::string& showtimeId);
+    const Showtime* getShowtimeAt(int index);
+    int getShowtimeCount();
+};
+
+#endif
 ```
 
-Constructor:
+### 4.2. ShowtimeService.cpp
 
 ```cpp
-ShowtimeService(
-    ShowtimeRepository& showtimeRepo,
-    MovieRepository& movieRepo,
-    RoomRepository& roomRepo,
-    AuthService& authService
-);
-```
+#include "ShowtimeService.h"
+#include "../utils/DateTime.h"
+#include "../utils/IdGenerator.h"
+#include "../utils/Validator.h"
+#include <stdexcept>
+#include <vector>
+using namespace std;
 
-Các thuộc tính đều là **tham chiếu**, giúp Service dùng chung các Repository và phiên đăng nhập đã được khởi tạo bên ngoài, không sao chép các đối tượng quản lý dữ liệu.
-
-`roomRepo` được nhận và lưu trong Service nhưng **chưa được gọi trực tiếp trong các hàm của `ShowtimeService.cpp` hiện tại**. Việc kiểm tra phòng diễn ra qua `ShowtimeRepository`.
-
-**Lưu ý thứ tự nạp dữ liệu:** cần nạp `MovieRepository` và `RoomRepository` trước `ShowtimeRepository`, vì suất chiếu tham chiếu đến phim và phòng. `UserRepository` phải được nạp trước khi đăng nhập bằng `AuthService`. Khi dùng chung Repository, chỉ nạp một lần; không gọi `load()` lặp lại ở nhiều Service.
-
-## 4. Phân quyền
-
-| Thao tác | Admin | Staff | Chưa đăng nhập |
-| --- | --- | --- | --- |
-| `load()`, `save()` | Không kiểm tra quyền trong hàm | Không kiểm tra quyền trong hàm | Không kiểm tra quyền trong hàm |
-| `addShowtime()` | Cho phép | Từ chối bằng ngoại lệ | Từ chối bằng ngoại lệ |
-| `updateShowtime()` | Cho phép | Từ chối bằng ngoại lệ | Từ chối bằng ngoại lệ |
-| `cancelShowtime()` | Được gọi, nhưng hiện trả `false` | Từ chối bằng ngoại lệ | Từ chối bằng ngoại lệ |
-| `removeShowtime()` | Được gọi, nhưng hiện trả `false` | Từ chối bằng ngoại lệ | Từ chối bằng ngoại lệ |
-| `findShowtimeById()` | Cho phép | Cho phép | Từ chối bằng ngoại lệ |
-| `getShowtimeAt()` | Cho phép | Cho phép | Từ chối bằng ngoại lệ |
-| `getShowtimeCount()` | Cho phép | Cho phép | Từ chối bằng ngoại lệ |
-
-`authService.requireAdmin()` và `authService.requireLogin()` **ném `runtime_error`** khi không đủ quyền; chúng không trả về `false`. `load()` và `save()` chỉ chuyển tiếp đến Repository, không tự kiểm tra quyền.
-
-## 5. Danh sách hàm
-
-| Hàm | Kiểu trả về | Chức năng |
-| --- | --- | --- |
-| `ShowtimeService(ShowtimeRepository&, MovieRepository&, RoomRepository&, AuthService&)` | Constructor | Nhận các phụ thuộc dùng chung |
-| `isValidSchedule(const Showtime&)` | `bool` (private) | Kiểm tra thời gian chiếu theo nghiệp vụ |
-| `load()` | `bool` | Nạp dữ liệu suất chiếu |
-| `save()` | `bool` | Lưu dữ liệu suất chiếu |
-| `addShowtime(Showtime*)` | `bool` | Tạo suất chiếu mới |
-| `updateShowtime(const Showtime&)` | `bool` | Cập nhật suất chiếu chưa bắt đầu |
-| `cancelShowtime(const string&)` | `bool` | Dự kiến hủy suất; **chưa triển khai hoàn chỉnh** |
-| `removeShowtime(const string&)` | `bool` | Dự kiến xóa suất; **chưa triển khai hoàn chỉnh** |
-| `findShowtimeById(const string&)` | `const Showtime*` | Tìm suất theo ID |
-| `getShowtimeAt(int)` | `const Showtime*` | Lấy suất tại vị trí trong Repository |
-| `getShowtimeCount()` | `int` | Đếm tổng số suất |
-
-## Chi tiết triển khai từng hàm (ShowtimeService.cpp)
-
-### ShowtimeService()
-
-#### A. Tổng quan
-
-- **Mục đích:** Khởi tạo Service với các Repository và AuthService.
-- **Tham số:** `ShowtimeRepository& showtimeRepo, MovieRepository& movieRepo, RoomRepository& roomRepo, AuthService& authService) : showtimeRepo(showtimeRepo), movieRepo(movieRepo), roomRepo(roomRepo), authService(authService`.
-- **Giá trị trả về:** `constructor` (không trả giá trị).
-- **Điều kiện quan trọng:** điều kiện và lỗi thể hiện trực tiếp trong mã nguồn.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Chuẩn bị và xử lý dữ liệu
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Chuẩn bị và xử lý dữ liệu.**
-
-```cpp
-ShowtimeService::ShowtimeService(ShowtimeRepository& showtimeRepo, MovieRepository& movieRepo, RoomRepository& roomRepo, AuthService& authService)
+ShowtimeService::ShowtimeService(IRepository<Showtime>& showtimeRepo,
+                                 IRepository<Movie>& movieRepo,
+                                 IRepository<Ticket>& ticketRepo,
+                                 IRepository<Invoice>& invoiceRepo,
+                                 AuthService& authService)
     : showtimeRepo(showtimeRepo),
       movieRepo(movieRepo),
-      roomRepo(roomRepo),
+      ticketRepo(ticketRepo),
+      invoiceRepo(invoiceRepo),
       authService(authService)
-{}
-```
+{
+}
 
-Các câu lệnh được thực thi theo đúng thứ tự trong `.cpp`; điều kiện và nhánh trả về nằm ngay trong code. Giá trị được khai báo ở đây được dùng trong các nhánh tiếp theo; hãy theo dõi nơi nó được trả về hoặc chuyển vào Repository để hiểu tác động lên trạng thái.
-
-### isValidSchedule()
-
-#### A. Tổng quan
-
-- **Mục đích:** Tra cứu dữ liệu. Xem các nhánh cụ thể trong code.
-- **Tham số:** `const Showtime& showtime`.
-- **Giá trị trả về:** `bool`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** kiểm tra trạng thái nạp và con trỏ trước khi dùng.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Tra cứu dữ liệu
-    |
-    v
-Từ chối dữ liệu không hợp lệ
-    |
-    v
-Từ chối dữ liệu không hợp lệ
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Tra cứu dữ liệu.**
-
-```cpp
 bool ShowtimeService::isValidSchedule(const Showtime& showtime)
 {
-    Movie* movie = movieRepo.findById(showtime.getMovieId());
+    const Movie* movie = movieRepo.findById(showtime.getMovieId());
     if (movie == nullptr)
     {
         return false;
     }
     const string& startAt = showtime.getStartAt();
-    if (!Validator::isValidDateTime(startAt))
-    {
-```
-
-`nullptr` cho biết không có đối tượng để truy cập. `false` báo thao tác không thành công. Lệnh tra cứu trả con trỏ đến đối tượng đang được Repository quản lý. Con trỏ rỗng có nghĩa là không tìm thấy, nên bước sau chỉ được dùng đối tượng khi kiểm tra thành công. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 2 — Từ chối dữ liệu không hợp lệ.**
-
-```cpp
-        return false;
-    }
-    // Suat chieu phai bat dau trong tuong lai
-    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), startAt))
+    if (!Validator::isValidDateTime(startAt) ||
+        !DateTime::isBefore(DateTime::getCurrentDateTime(), startAt))
     {
         return false;
     }
-    // Ngay chieu nam trong khoang phat hanh phim
     string showDate = startAt.substr(0, 10);
     if (showDate < movie->getReleaseDate() ||
-```
-
-`false` báo thao tác không thành công. `DateTime` cung cấp thời gian hoặc phép so sánh thời gian; điều kiện này quyết định dữ liệu có còn hợp lệ ở thời điểm gọi hàm hay không. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 3 — Từ chối dữ liệu không hợp lệ.**
-
-```cpp
         showDate > movie->getEndDate())
     {
         return false;
     }
-    // Thoi gian ket thuc phai khop thoi luong phim
     string expectedEnd = DateTime::addMinutes(startAt, movie->getDurationMinutes());
     return showtime.getEndAt() == expectedEnd;
 }
-```
 
-`false` báo thao tác không thành công. `DateTime` cung cấp thời gian hoặc phép so sánh thời gian; điều kiện này quyết định dữ liệu có còn hợp lệ ở thời điểm gọi hàm hay không. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
+bool ShowtimeService::hasTicketHistory(const string& showtimeId)
+{
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* item = ticketRepo.getAt(i);
+        if (item == nullptr)
+        {
+            throw runtime_error("Du lieu Ticket khong hop le");
+        }
+        const Showtime* linked = showtimeRepo.findById(item->getShowtimeId());
+        if (linked == nullptr || linked != item->getShowtime())
+        {
+            throw runtime_error("Lien ket Ticket-Showtime khong hop le");
+        }
+        if (item->getShowtimeId() == showtimeId)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 
-### load()
+bool ShowtimeService::hasSoldTicket(const string& showtimeId)
+{
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* item = ticketRepo.getAt(i);
+        if (item == nullptr)
+        {
+            throw runtime_error("Du lieu Ticket khong hop le");
+        }
+        const Showtime* linked = showtimeRepo.findById(item->getShowtimeId());
+        if (linked == nullptr || linked != item->getShowtime())
+        {
+            throw runtime_error("Lien ket Ticket-Showtime khong hop le");
+        }
+        if (item->getStatus() != TicketStatus::SOLD &&
+            item->getStatus() != TicketStatus::CANCELLED)
+        {
+            throw runtime_error("Trang thai Ticket khong hop le");
+        }
+        if (item->getShowtimeId() == showtimeId &&
+            item->getStatus() == TicketStatus::SOLD)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 
-#### A. Tổng quan
+bool ShowtimeService::hasInvoiceHistory(const string& showtimeId)
+{
+    for (int i = 0; i < invoiceRepo.count(); i++)
+    {
+        const Invoice* item = invoiceRepo.getAt(i);
+        if (item == nullptr)
+        {
+            throw runtime_error("Du lieu Invoice khong hop le");
+        }
+        const Showtime* linked = showtimeRepo.findById(item->getShowtimeId());
+        if (linked == nullptr || linked != item->getShowtime())
+        {
+            throw runtime_error("Lien ket Invoice-Showtime khong hop le");
+        }
+        if (item->getShowtimeId() == showtimeId)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 
-- **Mục đích:** Kiểm tra dữ liệu đã nạp. Xem các nhánh cụ thể trong code.
-- **Tham số:** `không có`.
-- **Giá trị trả về:** `bool`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** điều kiện và lỗi thể hiện trực tiếp trong mã nguồn.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra dữ liệu đã nạp
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Kiểm tra dữ liệu đã nạp.**
-
-```cpp
 bool ShowtimeService::load()
 {
     return showtimeRepo.load();
 }
-```
 
-Các câu lệnh được thực thi theo đúng thứ tự trong `.cpp`; điều kiện và nhánh trả về nằm ngay trong code. Giá trị được khai báo ở đây được dùng trong các nhánh tiếp theo; hãy theo dõi nơi nó được trả về hoặc chuyển vào Repository để hiểu tác động lên trạng thái.
-
-### save()
-
-#### A. Tổng quan
-
-- **Mục đích:** Cập nhật qua Repository. Xem các nhánh cụ thể trong code.
-- **Tham số:** `không có`.
-- **Giá trị trả về:** `bool`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** điều kiện và lỗi thể hiện trực tiếp trong mã nguồn.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Cập nhật qua Repository
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Cập nhật qua Repository.**
-
-```cpp
 bool ShowtimeService::save()
 {
     return showtimeRepo.save();
 }
-```
 
-Repository thực hiện thao tác dữ liệu. `save()` ghi trạng thái Repository ra TXT tại thời điểm lời gọi; thay đổi RAM trước đó không tự đồng nghĩa với đã lưu thành công.
-
-### addShowtime()
-
-#### A. Tổng quan
-
-- **Mục đích:** Kiểm tra quyền. Xem các nhánh cụ thể trong code.
-- **Tham số:** `Showtime* showtime`.
-- **Giá trị trả về:** `bool`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** Kiểm tra quyền qua `AuthService`; kiểm tra trạng thái nạp và con trỏ trước khi dùng.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra quyền
-    |
-    v
-Từ chối dữ liệu không hợp lệ
-    |
-    v
-Tra cứu dữ liệu
-    |
-    v
-Cập nhật qua Repository
-    |
-    v
-Từ chối dữ liệu không hợp lệ
-    |
-    v
-Trả kết quả
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Kiểm tra quyền.**
-
-```cpp
 bool ShowtimeService::addShowtime(Showtime* showtime)
 {
     authService.requirePermission("SHOWTIME_ADD");
-
-    if (!showtimeRepo.isLoaded() ||
-        !movieRepo.isLoaded() ||
-        !roomRepo.isLoaded() ||
+    if (!showtimeRepo.isLoaded() || !movieRepo.isLoaded() ||
         showtime == nullptr)
     {
         return false;
-```
-
-`AuthService` kiểm tra quyền và có thể ném ngoại lệ. `nullptr` cho biết không có đối tượng để truy cập. `false` báo thao tác không thành công. Quyền `SHOWTIME_ADD` được kiểm tra trước bước xử lý kế tiếp; thiếu quyền sẽ ném ngoại lệ, vì vậy caller không nên xem đó là kết quả `false`. Kiểm tra `isLoaded()` tránh dùng dữ liệu Repository chưa được nạp; nhánh không đạt kết thúc ngay theo giá trị `return` trong code. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 2 — Từ chối dữ liệu không hợp lệ.**
-
-```cpp
     }
-    if (showtime->getStatus() != ShowtimeStatus::SCHEDULED)
-    {
-        return false;
-    }
-    if (!isValidSchedule(*showtime))
+    if (showtime->getStatus() != ShowtimeStatus::SCHEDULED ||
+        !isValidSchedule(*showtime))
     {
         return false;
     }
     vector<string> existingIds;
-```
-
-`false` báo thao tác không thành công. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 3 — Tra cứu dữ liệu.**
-
-```cpp
     for (int i = 0; i < showtimeRepo.count(); i++)
     {
-        Showtime* current = showtimeRepo.getAt(i);
+        const Showtime* current = showtimeRepo.getAt(i);
         if (current == nullptr)
         {
             return false;
@@ -357,30 +258,15 @@ bool ShowtimeService::addShowtime(Showtime* showtime)
         existingIds.push_back(current->getShowtimeId());
     }
     string showtimeId = IdGenerator::generateNextId("SHW", existingIds);
-```
-
-`nullptr` cho biết không có đối tượng để truy cập. `false` báo thao tác không thành công. Vòng `for` duyệt lần lượt các phần tử. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau. Vòng lặp xử lý từng phần tử theo thứ tự; điều kiện bên trong quyết định phần tử được giữ, bỏ qua hay đưa vào kết quả.
-
-**Bước 4 — Cập nhật qua Repository.**
-
-```cpp
     Showtime* newShowtime = new Showtime(showtimeId,
                                          showtime->getMovieId(),
                                          showtime->getRoomId(),
                                          showtime->getStartAt(),
                                          showtime->getEndAt(),
                                          showtime->getStatus());
-
     try
     {
         if (!showtimeRepo.add(newShowtime))
-```
-
-Repository thực hiện thao tác dữ liệu. Khi `add()` thành công, Repository nhận đối tượng và quản lý vòng đời của nó; nếu thất bại, bên gọi vẫn phải xét trách nhiệm giải phóng con trỏ. Khối `try/catch` giữ lỗi phát sinh trong phạm vi xử lý này và chuyển sang nhánh khôi phục hoặc báo lỗi đã viết trong code. `new` cấp phát đối tượng trên heap; cần theo dõi thời điểm quyền sở hữu được chuyển sang Repository để tránh rò rỉ bộ nhớ.
-
-**Bước 5 — Từ chối dữ liệu không hợp lệ.**
-
-```cpp
         {
             delete newShowtime;
             return false;
@@ -391,327 +277,87 @@ Repository thực hiện thao tác dữ liệu. Khi `add()` thành công, Reposi
         delete newShowtime;
         throw;
     }
-```
-
-`false` báo thao tác không thành công. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau. Khối `try/catch` giữ lỗi phát sinh trong phạm vi xử lý này và chuyển sang nhánh khôi phục hoặc báo lỗi đã viết trong code. `delete` giải phóng vùng nhớ của đối tượng, sau đó không được dùng lại con trỏ trỏ đến vùng nhớ đó.
-
-**Bước 6 — Trả kết quả.**
-
-```cpp
     return true;
 }
-```
 
-Các câu lệnh được thực thi theo đúng thứ tự trong `.cpp`; điều kiện và nhánh trả về nằm ngay trong code. Giá trị được khai báo ở đây được dùng trong các nhánh tiếp theo; hãy theo dõi nơi nó được trả về hoặc chuyển vào Repository để hiểu tác động lên trạng thái.
-
-### updateShowtime()
-
-#### A. Tổng quan
-
-- **Mục đích:** Kiểm tra quyền. Xem các nhánh cụ thể trong code.
-- **Tham số:** `const Showtime& newValues`.
-- **Giá trị trả về:** `bool`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** Kiểm tra quyền qua `AuthService`; kiểm tra trạng thái nạp và con trỏ trước khi dùng.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra quyền
-    |
-    v
-Từ chối dữ liệu không hợp lệ
-    |
-    v
-Cập nhật qua Repository
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Kiểm tra quyền.**
-
-```cpp
 bool ShowtimeService::updateShowtime(const Showtime& newValues)
 {
     authService.requirePermission("SHOWTIME_UPDATE");
-    Showtime* current = showtimeRepo.findById(newValues.getShowtimeId());
-    if (current == nullptr)
+    if (!showtimeRepo.isLoaded() || !movieRepo.isLoaded() ||
+        !ticketRepo.isLoaded())
     {
         return false;
     }
-    // Khong sua suat da huy
-    if (current->getStatus() != ShowtimeStatus::SCHEDULED || newValues.getStatus() != ShowtimeStatus::SCHEDULED)
-```
-
-`AuthService` kiểm tra quyền và có thể ném ngoại lệ. `nullptr` cho biết không có đối tượng để truy cập. `false` báo thao tác không thành công. Quyền `SHOWTIME_UPDATE` được kiểm tra trước bước xử lý kế tiếp; thiếu quyền sẽ ném ngoại lệ, vì vậy caller không nên xem đó là kết quả `false`. Lệnh tra cứu trả con trỏ đến đối tượng đang được Repository quản lý. Con trỏ rỗng có nghĩa là không tìm thấy, nên bước sau chỉ được dùng đối tượng khi kiểm tra thành công. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 2 — Từ chối dữ liệu không hợp lệ.**
-
-```cpp
+    const Showtime* current = showtimeRepo.findById(newValues.getShowtimeId());
+    if (current == nullptr ||
+        current->getStatus() != ShowtimeStatus::SCHEDULED ||
+        newValues.getStatus() != ShowtimeStatus::SCHEDULED)
     {
         return false;
     }
-    // Khong sua suat da bat dau
-    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt()))
+    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt()) ||
+        hasTicketHistory(current->getShowtimeId()) ||
+        !isValidSchedule(newValues))
     {
-        return false;
-    }
-    if (!isValidSchedule(newValues))
-    {
-```
-
-`false` báo thao tác không thành công. `DateTime` cung cấp thời gian hoặc phép so sánh thời gian; điều kiện này quyết định dữ liệu có còn hợp lệ ở thời điểm gọi hàm hay không. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 3 — Cập nhật qua Repository.**
-
-```cpp
         return false;
     }
     return showtimeRepo.update(newValues);
 }
-```
 
-`false` báo thao tác không thành công. Repository thực hiện thao tác dữ liệu. `update()` chuyển việc thay đổi dữ liệu cho Repository; kết quả trả về phản ánh kiểm tra và thao tác cập nhật ở tầng dữ liệu. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-### cancelShowtime()
-
-#### A. Tổng quan
-
-- **Mục đích:** Kiểm tra quyền. Xem các nhánh cụ thể trong code.
-- **Tham số:** `const string& showtimeId`.
-- **Giá trị trả về:** `bool`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** Kiểm tra quyền qua `AuthService`; kiểm tra trạng thái nạp và con trỏ trước khi dùng.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra quyền
-    |
-    v
-Từ chối dữ liệu không hợp lệ
-    |
-    v
-Từ chối dữ liệu không hợp lệ
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Kiểm tra quyền.**
-
-```cpp
 bool ShowtimeService::cancelShowtime(const string& showtimeId)
 {
     authService.requirePermission("SHOWTIME_CANCEL");
-
-    if (!showtimeRepo.isLoaded())
+    if (!showtimeRepo.isLoaded() || !ticketRepo.isLoaded())
     {
         return false;
     }
-    Showtime* current = showtimeRepo.findById(showtimeId);
-    if (current == nullptr)
-```
-
-`AuthService` kiểm tra quyền và có thể ném ngoại lệ. `nullptr` cho biết không có đối tượng để truy cập. `false` báo thao tác không thành công. Quyền `SHOWTIME_CANCEL` được kiểm tra trước bước xử lý kế tiếp; thiếu quyền sẽ ném ngoại lệ, vì vậy caller không nên xem đó là kết quả `false`. Kiểm tra `isLoaded()` tránh dùng dữ liệu Repository chưa được nạp; nhánh không đạt kết thúc ngay theo giá trị `return` trong code. Lệnh tra cứu trả con trỏ đến đối tượng đang được Repository quản lý. Con trỏ rỗng có nghĩa là không tìm thấy, nên bước sau chỉ được dùng đối tượng khi kiểm tra thành công. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 2 — Từ chối dữ liệu không hợp lệ.**
-
-```cpp
+    const Showtime* current = showtimeRepo.findById(showtimeId);
+    if (current == nullptr || current->getStatus() != ShowtimeStatus::SCHEDULED)
     {
         return false;
     }
-    // Khong huy lai suat da huy
-    if (current->getStatus() != ShowtimeStatus::SCHEDULED)
+    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt()) ||
+        hasSoldTicket(showtimeId))
     {
         return false;
     }
-    // Chi huy suat chua bat dau
-    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt()))
-```
-
-`false` báo thao tác không thành công. `DateTime` cung cấp thời gian hoặc phép so sánh thời gian; điều kiện này quyết định dữ liệu có còn hợp lệ ở thời điểm gọi hàm hay không. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 3 — Từ chối dữ liệu không hợp lệ.**
-
-```cpp
-    {
-        return false;
-    }
-
-    // TODO: Kiem tra khong con ve SOLD khi co TicketRepository.
-    // Hien tai chua du thong tin de huy suat an toan.
-    return false;
+    Showtime newValues(current->getShowtimeId(),
+                       current->getMovieId(),
+                       current->getRoomId(),
+                       current->getStartAt(),
+                       current->getEndAt(),
+                       ShowtimeStatus::CANCELLED);
+    return showtimeRepo.update(newValues);
 }
-```
 
-`false` báo thao tác không thành công. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-### removeShowtime()
-
-#### A. Tổng quan
-
-- **Mục đích:** Kiểm tra quyền. Xem các nhánh cụ thể trong code.
-- **Tham số:** `const string& showtimeId`.
-- **Giá trị trả về:** `bool`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** Kiểm tra quyền qua `AuthService`; kiểm tra trạng thái nạp và con trỏ trước khi dùng.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra quyền
-    |
-    v
-Từ chối dữ liệu không hợp lệ
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Kiểm tra quyền.**
-
-```cpp
 bool ShowtimeService::removeShowtime(const string& showtimeId)
 {
     authService.requirePermission("SHOWTIME_DELETE");
-
-    if (!showtimeRepo.isLoaded())
+    if (!showtimeRepo.isLoaded() || !ticketRepo.isLoaded() ||
+        !invoiceRepo.isLoaded())
     {
         return false;
     }
-
-    Showtime* current = showtimeRepo.findById(showtimeId);
-```
-
-`AuthService` kiểm tra quyền và có thể ném ngoại lệ. `false` báo thao tác không thành công. Quyền `SHOWTIME_DELETE` được kiểm tra trước bước xử lý kế tiếp; thiếu quyền sẽ ném ngoại lệ, vì vậy caller không nên xem đó là kết quả `false`. Kiểm tra `isLoaded()` tránh dùng dữ liệu Repository chưa được nạp; nhánh không đạt kết thúc ngay theo giá trị `return` trong code. Lệnh tra cứu trả con trỏ đến đối tượng đang được Repository quản lý. Con trỏ rỗng có nghĩa là không tìm thấy, nên bước sau chỉ được dùng đối tượng khi kiểm tra thành công. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-**Bước 2 — Từ chối dữ liệu không hợp lệ.**
-
-```cpp
-
-    if (current == nullptr)
+    if (showtimeRepo.findById(showtimeId) == nullptr ||
+        hasTicketHistory(showtimeId) || hasInvoiceHistory(showtimeId))
     {
         return false;
     }
-
-    // TODO: Chi duoc xoa khi suat chua tung co ve.
-    // Chua co TicketRepository de xac minh dieu kien nay.
-    return false;
+    return showtimeRepo.removeById(showtimeId);
 }
-```
 
-`nullptr` cho biết không có đối tượng để truy cập. `false` báo thao tác không thành công. Nhánh `false` dừng hàm tại đây; những câu lệnh phía sau không chạy, nên không có cập nhật nào từ các bước sau.
-
-### findShowtimeById()
-
-#### A. Tổng quan
-
-- **Mục đích:** Kiểm tra quyền. Xem các nhánh cụ thể trong code.
-- **Tham số:** `const string& showtimeId`.
-- **Giá trị trả về:** `const Showtime*`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** Kiểm tra quyền qua `AuthService`; điều kiện và lỗi thể hiện trực tiếp trong mã nguồn.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra quyền
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Kiểm tra quyền.**
-
-```cpp
 const Showtime* ShowtimeService::findShowtimeById(const string& showtimeId)
 {
     authService.requirePermission("SHOWTIME_VIEW");
     return showtimeRepo.findById(showtimeId);
 }
-```
 
-`AuthService` kiểm tra quyền và có thể ném ngoại lệ. Quyền `SHOWTIME_VIEW` được kiểm tra trước bước xử lý kế tiếp; thiếu quyền sẽ ném ngoại lệ, vì vậy caller không nên xem đó là kết quả `false`. Lệnh tra cứu trả con trỏ đến đối tượng đang được Repository quản lý. Con trỏ rỗng có nghĩa là không tìm thấy, nên bước sau chỉ được dùng đối tượng khi kiểm tra thành công.
-
-### getShowtimeAt()
-
-#### A. Tổng quan
-
-- **Mục đích:** Kiểm tra quyền. Xem các nhánh cụ thể trong code.
-- **Tham số:** `int index`.
-- **Giá trị trả về:** `const Showtime*`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** Kiểm tra quyền qua `AuthService`; điều kiện và lỗi thể hiện trực tiếp trong mã nguồn.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra quyền
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Kiểm tra quyền.**
-
-```cpp
 const Showtime* ShowtimeService::getShowtimeAt(int index)
 {
     authService.requirePermission("SHOWTIME_VIEW");
     return showtimeRepo.getAt(index);
 }
-```
 
-`AuthService` kiểm tra quyền và có thể ném ngoại lệ. Quyền `SHOWTIME_VIEW` được kiểm tra trước bước xử lý kế tiếp; thiếu quyền sẽ ném ngoại lệ, vì vậy caller không nên xem đó là kết quả `false`.
-
-### getShowtimeCount()
-
-#### A. Tổng quan
-
-- **Mục đích:** Kiểm tra quyền. Xem các nhánh cụ thể trong code.
-- **Tham số:** `không có`.
-- **Giá trị trả về:** `int`; các nhánh `return` được ghi đầy đủ bên dưới.
-- **Điều kiện quan trọng:** Kiểm tra quyền qua `AuthService`; điều kiện và lỗi thể hiện trực tiếp trong mã nguồn.
-
-#### B. Quy trình thực hiện
-
-```text
-Bắt đầu
-    |
-    v
-Kiểm tra quyền
-    |
-    v
-Kết thúc
-```
-
-#### C. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Kiểm tra quyền.**
-
-```cpp
 int ShowtimeService::getShowtimeCount()
 {
     authService.requirePermission("SHOWTIME_VIEW");
@@ -719,78 +365,300 @@ int ShowtimeService::getShowtimeCount()
 }
 ```
 
-`AuthService` kiểm tra quyền và có thể ném ngoại lệ. Quyền `SHOWTIME_VIEW` được kiểm tra trước bước xử lý kế tiếp; thiếu quyền sẽ ném ngoại lệ, vì vậy caller không nên xem đó là kết quả `false`.
+## 5. Giải thích từng hàm
 
-## 7. Quy tắc dữ liệu và lưu trữ
+Header guard tránh include lặp. Header include trực tiếp các kiểu dùng trong API, dùng `std::string`, không dùng `using namespace std`. CPP include tiện ích thời gian, ID, validation, `stdexcept` cho runtime_error và `vector` cho danh sách ID; `using namespace std` chỉ ở CPP.
 
-- Model `Showtime` gồm `showtimeId`, `movieId`, `roomId`, `startAt`, `endAt`, `status`; trạng thái gồm `SCHEDULED` và `CANCELLED`.
-- Trạng thái đã kết thúc được suy ra từ thời gian, không có giá trị `FINISHED` trong enum.
-- Thời gian kết thúc phải bằng thời gian bắt đầu cộng thời lượng phim tại lúc tạo/sửa; thay đổi thời lượng phim sau đó không tự cập nhật lịch cũ.
-- Khoảng nghỉ tối thiểu giữa hai suất cùng phòng là **15 phút** (`DateTime::BREAK_MINUTES`); `ShowtimeRepository` chịu trách nhiệm phát hiện xung đột lịch.
-- Khi so lịch, bỏ qua suất `CANCELLED` và suất đang được sửa theo ID.
-- Không cho sửa suất đã bắt đầu hoặc đã hủy.
-- Các giới hạn liên quan đến lịch sử vé chưa được tích hợp đầy đủ; `cancelShowtime()` và `removeShowtime()` đang chủ động từ chối để tránh thao tác thiếu an toàn.
-- `load()`/`save()` là các thao tác ở mức Repository; dữ liệu liên kết phim/phòng phải được nạp đúng thứ tự.
+### 5.1. Constructor
 
-## 8. Ví dụ sử dụng
+**Tổng quan:**
 
-```cpp
-// Gia su userRepo, movieRepo, roomRepo da duoc khoi tao va load.
-AuthService authService(userRepo);
-ShowtimeRepository showtimeRepo("data/showtimes.txt", movieRepo, roomRepo);
-ShowtimeService showtimeService(showtimeRepo, movieRepo, roomRepo, authService);
+Nhận bốn Repository và AuthService bằng tham chiếu; không trả kết quả.
 
-showtimeService.load();
+**Luồng hoạt động chi tiết:**
 
-// Can dang nhap Admin truoc khi them/sua suat.
-if (authService.login("admin01", "123456"))
-{
-    int total = showtimeService.getShowtimeCount();
-    // Su dung total de hien thi danh sach suat chieu.
-}
+```text
+Nhận dependency -> Khởi tạo năm tham chiếu -> Kết thúc
 ```
 
-Đây là **ví dụ minh họa**; đường dẫn file và thông tin đăng nhập phải thay bằng dữ liệu thực tế. Cần kiểm tra kết quả `load()` và bảo đảm Repository phụ thuộc đã được nạp trước.
+**Giải thích chi tiết từng đoạn code:**
 
-## 9. Kiểm thử
+Danh sách khởi tạo sau dấu `:` gắn từng thuộc tính với đối tượng được truyền vào. `&` tránh sao chép và cho phép dùng interface đa hình. Thân rỗng vì không load hoặc cấp phát; các dependency phải sống lâu hơn Service.
 
-**File:** `tests/test_showtime_service.cpp`.
+### 5.2. isValidSchedule()
 
-Theo kết quả kiểm thử đã ghi nhận trong quá trình phát triển dự án:
+**Tổng quan:**
 
-| Chỉ số | Kết quả |
-| --- | ---: |
-| Passed | 89 |
-| Failed | 0 |
-| Total | 89 |
+Nhận suất bằng const reference; trả true nếu phim tồn tại, giờ bắt đầu hợp lệ và tương lai, ngày chiếu và giờ kết thúc đúng quy tắc.
 
-Các nhóm cần kiểm tra gồm phân quyền, tạo/sửa suất hợp lệ và không hợp lệ, thời gian chiếu, trùng lịch, tra cứu, lưu/nạp và hành vi từ chối hủy/xóa khi chưa có dữ liệu vé.
+**Luồng hoạt động chi tiết:**
 
-**Lưu ý:** 89/89 PASS là kết quả đã báo cáo trước đó, không phải lần chạy test mới khi biên soạn tài liệu. Test PASS không có nghĩa hai nghiệp vụ hủy/xóa đã hoàn thiện.
-
-Biên dịch toàn bộ mã nguồn (trừ `main.cpp`) trên PowerShell:
-
-```powershell
-$src = Get-ChildItem -Path src -Recurse -Filter *.cpp |
-    Where-Object { $_.Name -ne "main.cpp" } |
-    ForEach-Object { $_.FullName }
-
-g++ -std=c++17 -Wall -Wextra -I . -I src $src tests/test_showtime_service.cpp -o test_showtime_service.exe
-
-if ($LASTEXITCODE -eq 0) {
-    .\test_showtime_service.exe
-}
+```text
+Tìm phim -> Không có? Có: false
+  Không -> Giờ hợp lệ và tương lai? Không: false
+  Có -> Ngày trong khoảng phát hành? Không: false
+  Có -> So sánh giờ kết thúc dự kiến -> true/false
 ```
 
-## 10. Lưu ý và hướng mở rộng
+**Giải thích chi tiết từng đoạn code:**
 
-1. **Tích hợp `TicketRepository`** để kiểm tra lịch sử vé trước khi sửa, hủy hoặc xóa suất.
-2. **Hoàn thiện `cancelShowtime()`**: chỉ hủy suất chưa bắt đầu và không còn vé `SOLD`.
-3. **Hoàn thiện `removeShowtime()`**: chỉ xóa suất chưa từng phát sinh vé.
-4. **Giữ thống nhất phân quyền**: Admin quản lý, Admin/Staff đã đăng nhập được tra cứu; thao tác `load()`/`save()` do luồng khởi động/lưu dữ liệu điều phối.
-5. **Đảm bảo thứ tự load**: Movie/Room trước Showtime; User trước đăng nhập; không load lặp một Repository đã nạp.
-6. **Không coi `getShowtimeCount()` là số suất còn bán vé**; khi cần danh sách suất khả dụng, phải lọc theo trạng thái và thời gian.
+`const Movie*` chỉ đọc phim. `startAt` là tham chiếu chuỗi, không sao chép. `||` ngắn mạch nên không so sánh thời gian sai định dạng. `isBefore` nghiêm ngặt, bằng hiện tại cũng bị từ chối. `substr(0, 10)` lấy YYYY-MM-DD; so sánh chuỗi ISO bao gồm hai đầu khoảng phát hành. `addMinutes` cộng thời lượng phim, so sánh chính xác với endAt. Không kiểm tra lại phòng, hoạt động hoặc trùng lịch vì Repository đảm nhiệm.
 
----
+### 5.3. hasTicketHistory()
 
-*Tài liệu phản ánh triển khai `ShowtimeService.h/.cpp` trên nhánh `main` được đối chiếu khi biên soạn; các TODO liên quan đến vé được ghi rõ thay vì coi là chức năng đã hoàn thành.*
+**Tổng quan:**
+
+Nhận mã suất, trả true nếu có Ticket cùng mã suất, không lọc trạng thái; dữ liệu liên kết lỗi ném runtime_error. Caller kiểm tra load trước.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Duyệt từng bản ghi -> Null? Có: throw
+  -> Tra Showtime theo mã -> Thiếu/sai liên kết? Có: throw
+  -> Thỏa điều kiện? Có: true
+  -> Không: tiếp tục -> Hết danh sách: false
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`count()` giới hạn vòng lặp, `getAt(i)` lấy con trỏ mượn chỉ đọc. Null là lỗi dữ liệu, không phải không có lịch sử. Tra mã suất của bản ghi bằng showtimeRepo rồi đối chiếu địa chỉ với `getShowtime()` để phát hiện tham chiếu sai. So sánh mã suất cần tìm; không loại vé hủy hoặc hóa đơn không có vé. Trả true ngay khi gặp bản ghi phù hợp; false chỉ khi duyệt hết. Không sửa hoặc giải phóng bản ghi.
+
+### 5.4. hasSoldTicket()
+
+**Tổng quan:**
+
+Nhận mã suất, trả true nếu có Ticket cùng mã suất và SOLD; dữ liệu liên kết lỗi ném runtime_error. Caller kiểm tra load trước.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Duyệt từng bản ghi -> Null? Có: throw
+  -> Tra Showtime theo mã -> Thiếu/sai liên kết? Có: throw
+  -> Thỏa điều kiện? Có: true
+  -> Không: tiếp tục -> Hết danh sách: false
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`count()` giới hạn vòng lặp, `getAt(i)` lấy con trỏ mượn chỉ đọc. Null là lỗi dữ liệu, không phải không có lịch sử. Tra mã suất của bản ghi bằng showtimeRepo rồi đối chiếu địa chỉ với `getShowtime()` để phát hiện tham chiếu sai. So sánh mã suất cần tìm và trạng thái SOLD; kiểm tra enum trước khi lọc để không bỏ qua trạng thái lạ. Trả true ngay khi gặp bản ghi phù hợp; false chỉ khi duyệt hết. Không sửa hoặc giải phóng bản ghi.
+
+### 5.5. hasInvoiceHistory()
+
+**Tổng quan:**
+
+Nhận mã suất, trả true nếu có Invoice cùng mã suất, không lọc trạng thái; dữ liệu liên kết lỗi ném runtime_error. Caller kiểm tra load trước.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Duyệt từng bản ghi -> Null? Có: throw
+  -> Tra Showtime theo mã -> Thiếu/sai liên kết? Có: throw
+  -> Thỏa điều kiện? Có: true
+  -> Không: tiếp tục -> Hết danh sách: false
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`count()` giới hạn vòng lặp, `getAt(i)` lấy con trỏ mượn chỉ đọc. Null là lỗi dữ liệu, không phải không có lịch sử. Tra mã suất của bản ghi bằng showtimeRepo rồi đối chiếu địa chỉ với `getShowtime()` để phát hiện tham chiếu sai. So sánh mã suất cần tìm; không loại vé hủy hoặc hóa đơn không có vé. Trả true ngay khi gặp bản ghi phù hợp; false chỉ khi duyệt hết. Không sửa hoặc giải phóng bản ghi.
+
+### 5.6. load()
+
+**Tổng quan:**
+
+Không tham số; trả kết quả load của Repository, không yêu cầu Permission.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Gọi showtimeRepo.load() -> Trả bool; exception truyền ra ngoài
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`return` chuyển nguyên kết quả load từ Repository. Không tự nạp dependency hoặc gọi thao tác khác; Repository quản lý TXT và liên kết.
+
+### 5.7. save()
+
+**Tổng quan:**
+
+Không tham số; trả kết quả save của Repository, không yêu cầu Permission.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Gọi showtimeRepo.save() -> Trả bool; exception truyền ra ngoài
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`return` chuyển nguyên kết quả save từ Repository. Không tự nạp dependency hoặc gọi thao tác khác; Repository quản lý TXT và liên kết.
+
+### 5.8. addShowtime()
+
+**Tổng quan:**
+
+Nhận con trỏ input không chuyển quyền sở hữu; tạo suất mới với ID tự sinh. True nếu thêm thành công; false nếu không đạt điều kiện.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Permission -> Load/input hợp lệ? Không: false
+  -> SCHEDULED và lịch hợp lệ? Không: false
+  -> Duyệt ID (null: false) -> Sinh SHW -> new
+  -> repo.add -> false: delete, false
+             -> exception: delete, throw
+             -> true: chuyển sở hữu, true
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`requirePermission` ném ngoại lệ nếu thiếu quyền. `!isLoaded()` và null chặn trước khi dereference `*showtime`. Kiểm tra SCHEDULED và lịch. `vector<string>` chứa ID hiện có, `push_back` thêm từng ID; IdGenerator sinh mã SHW theo quy tắc hiện tại. `new Showtime` sao chép các trường dữ liệu, không sao chép liên kết hoặc đổi input. `try` gọi add; false hoặc exception thì delete đối tượng mới, `throw;` ném lại lỗi gốc. Thành công Repository sở hữu đối tượng; không delete và không save.
+
+### 5.9. updateShowtime()
+
+**Tổng quan:**
+
+Nhận dữ liệu mới bằng const reference. Chỉ sửa suất tương lai SCHEDULED chưa từng có vé.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Permission -> Ba repo loaded? Không: false
+  -> Tìm suất, cả hai SCHEDULED? Không: false
+  -> Chưa bắt đầu? Không: false
+  -> Có lịch sử vé? Có: false
+  -> Lịch mới hợp lệ? Không: false
+  -> repo.update -> bool
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Kiểm tra quyền trước mọi thao tác. Ba trạng thái load bảo đảm dữ liệu lịch sử sẵn sàng. Tra ID bất biến; `||` bảo vệ con trỏ null và cấm đổi trạng thái qua update. So sánh giờ hiện tại với giờ cũ, sau đó kiểm tra mọi Ticket kể cả hủy, rồi kiểm tra lịch mới. Cả update không đổi dữ liệu cũng bị chặn nếu có vé. Repository kiểm tra tham chiếu, xung đột và rollback liên kết; Service trả nguyên bool.
+
+### 5.10. cancelShowtime()
+
+**Tổng quan:**
+
+Nhận mã suất, chỉ hủy suất SCHEDULED chưa bắt đầu và không còn SOLD.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Permission -> Hai repo loaded? Không: false
+  -> Tìm suất SCHEDULED? Không: false
+  -> Chưa bắt đầu? Không: false
+  -> Có SOLD? Có: false
+  -> Tạo bản tạm CANCELLED -> repo.update -> bool
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Kiểm tra quyền, load, tồn tại và trạng thái. So sánh thời gian nghiêm ngặt và gọi hasSoldTicket; vé CANCELLED không chặn. `Showtime newValues` là đối tượng trên stack giữ nguyên năm trường định danh/thời gian, chỉ đổi status. Không gọi isValidSchedule vì không lập lịch mới. Repository update giữ liên kết; không tự hủy vé, hoàn tiền hoặc save.
+
+### 5.11. removeShowtime()
+
+**Tổng quan:**
+
+Nhận mã suất; xóa hẳn nếu tồn tại và chưa có Ticket hoặc Invoice tham chiếu.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Permission -> Ba repo loaded? Không: false
+  -> Tồn tại? Không: false
+  -> Có Ticket? Có: false
+  -> Có Invoice? Có: false
+  -> repo.removeById -> bool
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Kiểm tra quyền và load trước khi đọc lịch sử. `||` ngắn mạch: không tìm lịch sử nếu suất không tồn tại, không cần tra Invoice nếu đã có Ticket. Không lọc trạng thái hay thời gian suất. Repository gỡ liên kết Movie/Room và giải phóng đối tượng khi thành công; Service không delete. Không tự save.
+
+### 5.12. findShowtimeById()
+
+**Tổng quan:**
+
+Tra theo mã; nullptr nếu không tìm thấy.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Permission -> Repository query -> Trả kết quả
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Kiểm tra SHOWTIME_VIEW trước khi truy vấn. `const Showtime*` là con trỏ mượn chỉ đọc, không delete; có thể mất hiệu lực khi xóa hoặc hủy Repository. Không yêu cầu Ticket/Invoice đã load, không tự nạp hoặc lưu dữ liệu.
+
+### 5.13. getShowtimeAt()
+
+**Tổng quan:**
+
+Tra theo chỉ số; nullptr nếu ngoài phạm vi.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Permission -> Repository query -> Trả kết quả
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Kiểm tra SHOWTIME_VIEW trước khi truy vấn. `const Showtime*` là con trỏ mượn chỉ đọc, không delete; có thể mất hiệu lực khi xóa hoặc hủy Repository. Không yêu cầu Ticket/Invoice đã load, không tự nạp hoặc lưu dữ liệu.
+
+### 5.14. getShowtimeCount()
+
+**Tổng quan:**
+
+Trả số suất đang được quản lý.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Permission -> Repository query -> Trả kết quả
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+Kiểm tra SHOWTIME_VIEW trước khi truy vấn. `int` là số lượng, không lọc trạng thái. Không yêu cầu Ticket/Invoice đã load, không tự nạp hoặc lưu dữ liệu.
+
+## 6. Nội dung thay đổi và điểm cần chốt
+
+- 5 thuộc tính, 4 helper, 9 hàm public, một constructor; bỏ RoomRepository trực tiếp, thêm Ticket/Invoice qua interface.
+- Giữ chữ ký public ngoài constructor; các nơi khởi tạo cần đồng bộ khi tích hợp.
+- Không sửa Model, Repository, schema, cơ chế cấp quyền hay tự save.
+- Duyệt lịch sử bằng count/getAt; có thể tốn O(n²) nếu getAt duyệt danh sách liên kết. Helper dừng sớm khi có kết quả, không phải bộ kiểm tra toàn vẹn toàn hệ thống; chỉ đối chiếu liên kết Showtime, không kiểm tra mọi liên kết Ticket/Invoice khác.
+- `hasSoldTicket()` kiểm tra enum Ticket trước khi xét vé SOLD; Repository thật cũng kiểm tra enum. Helper có thể trả kết quả sớm khi gặp bản ghi phù hợp, không phải công cụ kiểm tra toàn bộ tính toàn vẹn dữ liệu.
+- ID max+1 có thể tái sử dụng mã đã xóa; giữ IdGenerator hiện tại, không giải quyết quy tắc ID trong lượt này.
+- Giờ bằng hiện tại bị chặn; thời gian được đọc tại các lần kiểm tra, không có đồng hồ giả lập trong API hiện tại.
+
+## 7. Kiểm thử
+
+Ngày 29/11/2026, `tests/test_showtime_service.cpp` biên dịch C++17 và chạy với MovieRepository, RoomRepository, ShowtimeRepository thực cùng TXT tạm; fake `IRepository<Ticket>`/`IRepository<Invoice>` mô phỏng lịch sử và lỗi liên kết. Kết quả: **Passed: 58, Failed: 0, Total: 58**. Biên dịch và chạy riêng cả tám bài test Service (Showtime, Seat, Pricing, Member, Staff, Auth, Room, Movie): **Passed: 360, Failed: 0, Total: 360**, tất cả exit code 0. `.h/.cpp` khớp hai khối code Markdown 100%; Service có 5 thuộc tính, 4 helper private, 9 hàm public và áp dụng DIP, DI, Permission-only. Nghiệp vụ thêm, sửa, hủy, xóa và bảo vệ lịch sử Ticket/Invoice hoàn thành trong phạm vi test.
+
+| Nhóm | Trường hợp cần kiểm thử |
+|---|---|
+| Constructor, load/save | Đã kiểm thử DI interface, TXT riêng, chưa load, dữ liệu lỗi và không tự save |
+| Permission | Đã kiểm thử chưa đăng nhập, thiếu quyền, ADMIN không mặc nhiên có quyền và STAFF chỉ có VIEW |
+| Add | Đã kiểm thử sinh ID SHW, input không đổi, nullptr, trạng thái/ngày/giờ/end sai, phim/phòng inactive, trùng lịch, nghỉ 14/15 phút và fake add ném exception |
+| Update | Đã kiểm thử đổi phim/phòng và liên kết, suất đã bắt đầu/hủy, trạng thái mới sai, vé SOLD/CANCELLED, no-op có vé và dependency chưa load |
+| Cancel | Đã kiểm thử suất tương lai với vé SOLD/CANCELLED, suất đã bắt đầu/hủy, giữ thông tin và liên kết, không tự hủy vé |
+| Remove | Đã kiểm thử không lịch sử, vé SOLD/CANCELLED, chỉ có Invoice, suất quá khứ hoặc đã hủy không lịch sử và dependency chưa load |
+| Toàn vẹn | Đã kiểm thử Ticket/Invoice null, thiếu liên kết Showtime, enum Ticket sai; helper có thể dừng sớm khi đã có kết quả |
+| Query | Đã kiểm thử ID, index và count, quyền VIEW |
+| Hồi quy | Đã chạy lại Movie, Room, Auth, Staff, Member, Pricing, Seat: 302/302 PASS; tám Service tổng 360/360 PASS |
+
+Đã dùng Repository thật và TXT tạm cho Movie/Room/Showtime; fake IRepository cho lịch sử Ticket/Invoice và lỗi khó tạo. Biên dịch C++17 từng test với dependency cần thiết, loại main, GUI và Service chưa refactor. Chưa kiểm thử lịch sử qua TicketRepository/InvoiceRepository thực, lỗi ghi TXT, ranh giới đúng giây bắt đầu suất và rò rỉ bộ nhớ bằng công cụ chuyên dụng. Helper có thể trả kết quả sớm, không xác nhận toàn bộ dữ liệu lịch sử đều hợp lệ.
+
+## 8. Bàn giao
+
+- [x] Rà soát và thống nhất thiết kế.
+- [x] Viết Markdown đề xuất.
+- [x] CHỐT MARKDOWN.
+- [x] Triển khai .h/.cpp khớp Markdown 100%.
+- [x] Viết và chạy `tests/test_showtime_service.cpp`: 58/58 PASS; hồi quy tám Service: 360/360 PASS, exit code 0.
+- [x] Cập nhật tài liệu và tiến độ; hoàn thành ShowtimeService trong phạm vi đã kiểm thử.
+- [ ] Commit và push.
+
+Đã chốt và triển khai mã nguồn; nếu phát hiện mâu thuẫn khi kiểm thử, báo cáo trước khi đổi thiết kế.

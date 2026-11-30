@@ -54,8 +54,8 @@ Các công việc chung không thay thế trách nhiệm chính của từng th�
 | Phim | MovieRepository | Đã refactor theo DIP và validation, CHỐT MARKDOWN, kiểm thử qua `test_irepository.cpp` (81 PASS, 0 FAIL) |
 | Suất chiếu | ShowtimeRepository | Đã CHỐT MARKDOWN, triển khai DIP, đối chiếu code khớp tài liệu và kiểm thử `tests/test_showtime_repository.cpp` ngày 26/11/2026: Passed 85, Failed 0, Total 85; nhánh lỗi nội bộ/rollback do ngoại lệ chưa kiểm thử |
 | Ghế | SeatRepository | Đã CHỐT MARKDOWN, triển khai `IRepository<Seat>` và kiểm thử `tests/test_seat_repository.cpp` ngày 26/11/2026: Passed 81, Failed 0, Total 81 trong phạm vi bài test; nhánh lỗi nội bộ/rollback và hồi quy liên quan chưa kiểm thử |
-| Hóa đơn | InvoiceRepository | Đã CHỐT MARKDOWN và triển khai `.h/.cpp` theo `IRepository<Invoice>` với `Repository<Invoice>`; chưa có kết quả kiểm thử bản refactor sau merge, chờ kiểm thử và tích hợp Service |
-| Vé | TicketRepository | Đã CHỐT MARKDOWN và triển khai `.h/.cpp` theo `IRepository<Ticket>` với `Repository<Ticket>`; chưa có kết quả kiểm thử bản refactor sau merge, chờ kiểm thử và tích hợp Service |
+| Hóa đơn | InvoiceRepository | Đã triển khai `IRepository<Invoice>`; kiểm tra tích hợp với Service liên quan còn theo kế hoạch |
+| Vé | TicketRepository | Đã triển khai `IRepository<Ticket>`; kiểm tra tích hợp với Service liên quan còn theo kế hoạch |
 
 **Trọng tâm hiện tại:** Hoàn thiện tầng Data Access và các liên kết dữ liệu; các Service liên quan đến bán vé, hóa đơn, hủy vé và báo cáo thuộc giai đoạn sau, chưa ghi nhận đã refactor.
 
@@ -68,8 +68,9 @@ Các công việc chung không thay thế trách nhiệm chính của từng th�
 | Xác thực | AuthService | Đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: DIP qua `IRepository<User>&`, DI, Permission-only; giữ `RolePermissionRepository&` đặc thù, 7 hàm public/2 helper private, bỏ `isAdmin()`, `isStaff()`, `requireAdmin()`. `.h/.cpp` khớp Markdown 100%; ngày 27/11/2026 biên dịch C++17, AuthService 31/31 PASS, MovieService 41/41 PASS, RoomService 43/43 PASS |
 | Nhân viên | StaffService | Đã CHỐT MARKDOWN, refactor DIP/DI qua `IRepository<User>&`, Permission-only; có 9 hàm public, không có helper private. `setStaffActive()` thay `deactivateStaff()` và dùng `STAFF_DEACTIVATE` cho cả bật/tắt; `.h/.cpp` khớp Markdown 100%. Ngày 27/11/2026 biên dịch C++17, StaffService 32/32 PASS, AuthService 31/31 PASS, MovieService 41/41 PASS, RoomService 43/43 PASS |
 | Thành viên | MemberService | Đã CHỐT MARKDOWN, refactor DIP/DI qua `IRepository<Member>&`, Permission-only; giữ 8 hàm public, không có hàm private. Tìm phone qua `getAt()`, giữ nghiệp vụ thành viên/điểm; `.h/.cpp` khớp Markdown 100%. Ngày 27/11/2026 biên dịch C++17, MemberService 45/45 PASS, StaffService 32/32 PASS, AuthService 31/31 PASS, MovieService 41/41 PASS, RoomService 43/43 PASS; hoàn thành trong phạm vi đã kiểm thử |
-| Suất chiếu | ShowtimeService | Ưu tiên refactor theo `IRepository<Showtime>`, `IRepository<Movie>`, `IRepository<Room>`; Ticket/Invoice Repository đã triển khai nhưng chưa kiểm thử bản refactor và chưa tích hợp kiểm tra lịch sử khi hủy hoặc xóa suất |
-| Ghế | SeatService | Cần kiểm tra lịch sử Ticket, kể cả vé đã hủy, trước khi xóa ghế |
+| Suất chiếu | ShowtimeService | Đã CHỐT MARKDOWN, refactor DIP/DI qua `IRepository<Showtime>&`, `IRepository<Movie>&`, `IRepository<Ticket>&`, `IRepository<Invoice>&`, Permission-only; 5 thuộc tính, 4 hàm private, 9 hàm public. Hoàn thiện thêm/sửa/hủy/xóa, bảo vệ lịch sử Ticket/Invoice trong phạm vi kiểm thử; `.h/.cpp` khớp Markdown 100%. Ngày 29/11/2026 biên dịch C++17, ShowtimeService 58/58 PASS và hồi quy tám Service 360/360 PASS, tất cả exit code 0 |
+| Hóa đơn | InvoiceService | Đã CHỐT MARKDOWN, hoàn thành trong phạm vi kiểm thử: DIP qua `IRepository<Invoice>&` và `IRepository<Ticket>&`, DI, Permission-only với `INVOICE_VIEW_OWN`/`INVOICE_VIEW_ALL` không xét role cứng; 3 thuộc tính, 6 hàm private, 5 hàm public, 1 hàm tự do. Duyệt `IRepository<Ticket>` thay `getByInvoice()`; API truy vấn trả con trỏ const; giữ nghiệp vụ, công thức và ngưỡng sai số. `.h/.cpp` khớp Markdown 100%. Ngày 29/11/2026 biên dịch C++17, InvoiceService 34/34 PASS; hồi quy chín Service 394/394 PASS, tất cả exit code 0 |
+| Ghế | SeatService | Đã CHỐT MARKDOWN, refactor DIP/DI qua `IRepository<Seat>&`, `IRepository<Showtime>&`, `IRepository<Ticket>&`, Permission-only; 8 hàm public, bảo vệ lịch sử Ticket kể cả vé đã hủy. `.h/.cpp` khớp Markdown 100%. Ngày 29/11/2026 biên dịch C++17, SeatService 43/43 PASS và hồi quy bảy Service 302/302 PASS; hoàn thành trong phạm vi đã kiểm thử |
 | Nhân viên | UserService | UserRepository đã kiểm thử 69 PASS, 0 FAIL; phần UserService ngoài StaffService còn theo kế hoạch |
 | Giá vé | PricingService | Đã CHỐT MARKDOWN, hoàn thành trong phạm vi kiểm thử: giữ `PricingRepository&` là ngoại lệ DIP qua DI, Permission-only với `PRICING_VIEW`/`PRICING_UPDATE`; 8 hàm public, không có hàm private. Bỏ validation trùng, dùng `numeric_limits<int>::max()` và hạn chế tràn trung gian; giữ nghiệp vụ/schema/ghi TXT trước RAM. `.h/.cpp` khớp Markdown 100%; ngày 28/11/2026 biên dịch C++17, PricingService 67/67 PASS và năm Service hồi quy 192/192 PASS; tổng 259 PASS, 0 FAIL |
 
@@ -87,7 +88,11 @@ Kết quả MemberService đã kiểm thử rollback khi load trùng số điệ
 
 Kết quả PricingService đã kiểm thử lỗi ghi TXT: update trả false và RAM giữ nguyên. Chưa kiểm chứng tính nguyên tử của TXT khi lỗi ghi giữa chừng và tích hợp BookingService.
 
-Sáu Service trên có kết quả kiểm thử riêng được ghi nhận trước merge; chưa kiểm chứng tích hợp với InvoiceRepository/TicketRepository bản refactor hoặc biên dịch toàn ứng dụng sau merge. `BookingService` còn gọi `rollbackPending()` và `AuthService::requireAdmin()`; `ReportService` còn gọi `requireAdmin()`. Các lời gọi này chờ refactor Service liên quan.
+Kết quả SeatService chưa bao phủ nạp lịch sử vé bằng TicketRepository thực, ranh giới đúng thời điểm bắt đầu suất, lỗi ghi TXT và kiểm tra rò rỉ bộ nhớ bằng công cụ chuyên dụng.
+
+Kết quả ShowtimeService chưa bao phủ lịch sử qua TicketRepository/InvoiceRepository thực, lỗi ghi TXT, ranh giới đúng giây bắt đầu suất và kiểm tra rò rỉ bộ nhớ bằng công cụ chuyên dụng. Helper có thể trả kết quả sớm, không kiểm tra toàn bộ tính toàn vẹn dữ liệu.
+
+Kết quả InvoiceService: 34/34 PASS, hồi quy chín Service 394/394 PASS, tất cả exit code 0. Chưa tích hợp InvoiceRepository/TicketRepository thực, chưa tạo được liên kết sai mã suất qua API Model và chưa kiểm tra chính xác tại hai ngưỡng sai số.
 
 ### 4.3. Các thành phần dùng chung
 
@@ -154,15 +159,15 @@ Cả hai thành viên:
 
 ### Giai đoạn 02 – Refactor Repository
 
-- Hoàng đã triển khai `SeatRepository`, `InvoiceRepository`, `TicketRepository`; tiếp tục kiểm thử bản refactor Invoice/Ticket và các liên kết Data Access.
+- Hoàng tiếp tục rà soát Data Access và các phần tích hợp còn thiếu; `InvoiceRepository`, `TicketRepository` đã triển khai interface.
 - Kiệt đối chiếu dependency của các Service được giao với Repository đã refactor; không sửa Repository do Hoàng phụ trách.
 - Cùng kiểm thử các liên kết dữ liệu giữa các Repository.
 - Cả Hoàng và Kiệt dùng `MovieRepository.h/.cpp` và `MovieRepository.md` làm mẫu cho các Concrete Repository được giao, điều chỉnh logic theo từng Model và theo quy trình trong `AGENTS.md`.
 
 ### Giai đoạn 03 – Refactor Service
 
-- Kiệt đã hoàn thành `MovieService`, `RoomService`, `AuthService`, `StaffService`, `MemberService` và `PricingService` trong phạm vi kiểm thử; tiếp tục ưu tiên `ShowtimeService` đã tồn tại. Hoàng tiếp tục Data Access song song.
-- Rà soát dependency thực tế; Invoice/Ticket Repository đã triển khai nhưng còn chờ kiểm thử và tích hợp với các Service liên quan.
+- Kiệt đã hoàn thành 9/11 Service: `MovieService`, `RoomService`, `AuthService`, `StaffService`, `MemberService`, `PricingService`, `SeatService`, `ShowtimeService` và `InvoiceService` trong phạm vi kiểm thử; tiếp tục ưu tiên `BookingService` đã tồn tại. Hoàng tiếp tục Data Access song song.
+- Rà soát dependency thực tế; phần cần Repository chưa refactor xong được ghi rõ để thực hiện sau.
 - Service tuân thủ DIP qua `IRepository<T>`, Permission-only, quy tắc nghiệp vụ và quy ước code trong `AGENTS.md`; kiểm thử từng Service trước khi đánh dấu hoàn thành.
 
 ### Giai đoạn 04 – Hoàn thiện Backend
