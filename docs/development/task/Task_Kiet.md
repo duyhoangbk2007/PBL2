@@ -29,7 +29,8 @@ Mẫu chuẩn đã hoàn thành: `MovieRepository.h/.cpp` và `MovieRepository.m
 - [x] `SeatService` đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: DIP qua `IRepository<Seat>&`, `IRepository<Showtime>&`, `IRepository<Ticket>&`, DI và Permission-only; 8 hàm public, bảo vệ sơ đồ phòng và lịch sử Ticket. `.h/.cpp` khớp `SeatService.md` 100%; biên dịch C++17 ngày 29/11/2026, SeatService 43/43 PASS và hồi quy bảy Service 302/302 PASS.
 - [x] `ShowtimeService` đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: DIP qua `IRepository<Showtime>&`, `IRepository<Movie>&`, `IRepository<Ticket>&`, `IRepository<Invoice>&`, DI và Permission-only; 5 thuộc tính, 4 hàm private, 9 hàm public. Thêm/sửa/hủy/xóa suất và bảo vệ lịch sử Ticket/Invoice; `.h/.cpp` khớp `ShowtimeService.md` 100%. Biên dịch C++17 ngày 29/11/2026, ShowtimeService 58/58 PASS, hồi quy tám Service 360/360 PASS, tất cả exit code 0. Đã hoàn thành 8/11 Service trong phạm vi đã kiểm thử.
 - [x] `InvoiceService` đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: DIP qua `IRepository<Invoice>&` và `IRepository<Ticket>&`, DI, Permission-only với `INVOICE_VIEW_OWN`/`INVOICE_VIEW_ALL` không xét role cứng; 3 thuộc tính, 6 hàm private, 5 hàm public, 1 hàm tự do. Thay `getByInvoice()` bằng duyệt `IRepository<Ticket>`; API truy vấn trả con trỏ const, giữ nghiệp vụ, công thức tiền và ngưỡng sai số. `.h/.cpp` khớp Markdown 100%. Biên dịch C++17 ngày 29/11/2026: InvoiceService 34/34 PASS, hồi quy chín Service 394/394 PASS, tất cả exit code 0. Đã hoàn thành 9/11 Service trong phạm vi đã kiểm thử.
-- [ ] Tiếp tục `BookingService` đã tồn tại; rà soát dependency và chốt Markdown trước khi sửa mã nguồn.
+- [x] `ReportService` đã CHỐT MARKDOWN và hoàn thành trong phạm vi kiểm thử: DIP qua bốn `IRepository<T>&`, DI và Permission-only với `REPORT_VIEW`, bỏ yêu cầu ADMIN; 5 thuộc tính, 5 hàm private, 7 hàm public, 1 hàm tự do. Đối chiếu Invoice–Ticket hai chiều, tổng tiền và dữ liệu lỗi ngoài kỳ; `.h/.cpp` khớp Markdown 100%. Biên dịch C++17 ngày 30/11/2026: ReportService 46/46 PASS, hồi quy chín Service 394/394 PASS; tổng 10 Service 440/440 PASS, tất cả exit code 0. Đã hoàn thành 10/11 Service trong phạm vi kiểm thử.
+- [ ] `BookingService` vẫn DRAFT, chưa triển khai; rà soát dependency và chốt Markdown trước khi sửa mã nguồn.
 - [ ] Với từng Service, thực hiện rà soát → thiết kế → CHỐT MARKDOWN → code → test → cập nhật tiến độ; kiểm tra DIP, Permission-only, quy tắc nghiệp vụ và quy ước code trong `AGENTS.md`.
 
 Kiệt chỉ refactor Service đã tồn tại trong giai đoạn này, không triển khai Service mới. Các phần còn phụ thuộc Repository chưa sẵn sàng được thực hiện sau và chỉ đánh dấu hoàn thành khi có kết quả kiểm thử thực tế.
@@ -38,7 +39,7 @@ Kiệt chỉ refactor Service đã tồn tại trong giai đoạn này, không t
 
 Giới hạn kết quả RoomService: chưa kiểm thử `startAt` bằng đúng thời điểm hiện tại, lỗi ghi file, tích hợp nạp Showtime thực tế và hồi quy GUI/caller.
 
-Giới hạn kết quả AuthService: chưa kiểm thử tái sử dụng User ID, mọi dạng TXT quyền sai định dạng và hồi quy GUI/toàn ứng dụng. BookingService, ReportService và các Service còn dùng API AuthService cũ sẽ được xử lý khi đến lượt refactor.
+Giới hạn kết quả AuthService: chưa kiểm thử tái sử dụng User ID, mọi dạng TXT quyền sai định dạng và hồi quy GUI/toàn ứng dụng. BookingService và các Service còn dùng API AuthService cũ sẽ được xử lý khi đến lượt refactor; ReportService đã chuyển sang Permission-only.
 
 Giới hạn kết quả StaffService: chưa kiểm thử lỗi ghi TXT và tích hợp nạp Invoice từ Repository thực. `tests/legacy_test/test_staff_service.cpp` còn sáu lời gọi `deactivateStaff()`; sẽ xử lý khi cập nhật test legacy, không sửa test để ép PASS.
 
@@ -51,3 +52,6 @@ Giới hạn kết quả SeatService: chưa kiểm thử nạp lịch sử vé q
 Giới hạn kết quả ShowtimeService: chưa kiểm thử lịch sử qua TicketRepository/InvoiceRepository thực, lỗi ghi TXT, ranh giới đúng giây bắt đầu suất và rò rỉ bộ nhớ bằng công cụ chuyên dụng. Các helper có thể trả kết quả sớm, không phải bộ kiểm tra toàn bộ tính toàn vẹn dữ liệu.
 
 Giới hạn kết quả InvoiceService: chưa tích hợp InvoiceRepository/TicketRepository thực, chưa tạo được liên kết sai mã suất qua API Model và chưa kiểm tra chính xác tại hai ngưỡng sai số.
+
+
+Giới hạn kết quả ReportService: chưa tích hợp Invoice/Ticket/Showtime/Movie Repository thật, chưa tạo liên kết Ticket trùng qua API Model; fake Repository chứa trùng con trỏ Ticket nằm ngoài giả định ID duy nhất của Repository thực. Chưa kiểm chứng tràn `double`, tràn `int` hoặc chính xác tại hai ngưỡng sai số.

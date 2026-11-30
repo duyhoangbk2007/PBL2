@@ -2,41 +2,38 @@
 #define REPORT_SERVICE_H
 
 #include <string>
-#include <utility>
 #include <vector>
-
-#include "../data_access/InvoiceRepository.h"
-#include "../data_access/TicketRepository.h"
-#include "../data_access/MovieRepository.h"
-#include "../data_access/ShowtimeRepository.h"
+#include "../data_access/IRepository.h"
+#include "../models/Invoice.h"
+#include "../models/Ticket.h"
+#include "../models/Movie.h"
+#include "../models/Showtime.h"
 #include "AuthService.h"
-
 
 class ReportService
 {
 private:
-    InvoiceRepository& invoiceRepo;
-    TicketRepository& ticketRepo;
-    MovieRepository& movieRepo;
-    ShowtimeRepository& showtimeRepo;
+    IRepository<Invoice>& invoiceRepo;
+    IRepository<Ticket>& ticketRepo;
+    IRepository<Movie>& movieRepo;
+    IRepository<Showtime>& showtimeRepo;
     AuthService& authService;
 
-    void requireReportAccess() const;
-    void validateRange(const std::string& from, const std::string& to) const;
-    void validateInvoice(const Invoice* invoice) const;
-    Invoice* requireInvoiceForTicket(Ticket* ticket);
+    void validateRange(const std::string& from,
+                       const std::string& to) const;
+    void requireLoadedData(bool requireMovie);
+    void validateTicket(const Ticket* ticket);
+    void validateReportData(bool requireMovie);
     double calculateMovieRevenue(const std::string& movieId,
                                  const std::string& from,
                                  const std::string& to,
                                  bool& hasSoldTicket);
-    static bool compareMovieRevenue(const std::pair<Movie*, double>& first,
-                                    const std::pair<Movie*, double>& second);
 
 public:
-    ReportService(InvoiceRepository& invoiceRepo,
-                  TicketRepository& ticketRepo,
-                  MovieRepository& movieRepo,
-                  ShowtimeRepository& showtimeRepo,
+    ReportService(IRepository<Invoice>& invoiceRepo,
+                  IRepository<Ticket>& ticketRepo,
+                  IRepository<Movie>& movieRepo,
+                  IRepository<Showtime>& showtimeRepo,
                   AuthService& authService);
 
     double getTotalSales(const std::string& from,
@@ -52,9 +49,9 @@ public:
     double getMovieRevenue(const std::string& movieId,
                            const std::string& from,
                            const std::string& to);
-    std::vector<Movie*> getTopMovies(const std::string& from,
-                                const std::string& to,
-                                int limit);
+    std::vector<const Movie*> getTopMovies(const std::string& from,
+                                          const std::string& to,
+                                          int limit);
 };
 
 #endif
