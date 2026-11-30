@@ -456,8 +456,6 @@ bool BookingService::calculateBookingDetails(const string& showtimeId,
 
         double paidAmount = pricingService.calculatePaidAmount(basePrice, discount);
 
-        int points = pricingService.calculatePoints(paidAmount, isMember);
-
         if (!isfinite(basePrice) ||
             !isfinite(discount) ||
             !isfinite(paidAmount) ||
@@ -465,13 +463,16 @@ bool BookingService::calculateBookingDetails(const string& showtimeId,
             discount < 0 ||
             discount > basePrice ||
             paidAmount < 0 ||
-            points < 0 ||
-            !isfinite(calculated.totalAmount + paidAmount) ||
+            !isfinite(calculated.totalAmount + paidAmount) ||)
+        {
+            return false;
+        }
+        int points = pricingService.calculatePoints(paidAmount, isMember);
+        if (points < 0 ||
             points > numeric_limits<int>::max() - calculated.earnedPoints)
         {
             return false;
         }
-
         calculated.ticketPrices.push_back(paidAmount);
         calculated.totalAmount += paidAmount;
         calculated.earnedPoints += points;
@@ -713,24 +714,23 @@ bool BookingService::createBooking(const string& showtimeId,
         for (int i = 0; i < static_cast<int>(items.size()); i++)
         {
             const TicketCalculation& price = details[i];
-
-            Ticket* ticket = new Ticket(
-                newTicketIds[i],
-                newInvoiceId,
-                showtimeId,
-                items[i].seatId,
-                items[i].ticketType,
-                price.basePrice,
-                price.discountAmount,
-                price.paidAmount,
-                price.pointsEarned,
-                TicketStatus::SOLD,
-                "", "", "", 0
-            );
-
+            addedTicketIds.push_back(newTicketIds[i]);
+            Ticket* ticket = nullptr;
             try
             {
-                addedTicketIds.push_back(newTicketIds[i]);
+                ticket = new Ticket(
+                    newTicketIds[i],
+                    newInvoiceId,
+                    showtimeId,
+                    items[i].seatId,
+                    items[i].ticketType,
+                    price.basePrice,
+                    price.discountAmount,
+                    price.paidAmount,
+                    price.pointsEarned,
+                    TicketStatus::SOLD,
+                    "", "", "", 0
+                );
 
                 if (!ticketRepo.add(ticket))
                 {
