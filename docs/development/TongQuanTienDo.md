@@ -44,7 +44,7 @@ Không đánh dấu hoàn thành một module nếu chưa có kết quả kiểm
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
 | 01 | Chuẩn hóa tài liệu và thiết kế kiến trúc refactor | Đang thực hiện |
-| 02 | Xây dựng `IRepository<T>` và chuẩn hóa tầng Data Access | Đang thực hiện: IRepository, Repository, MovieRepository, RoomRepository, SeatRepository, UserRepository, MemberRepository và ShowtimeRepository hoàn thành trong phạm vi đã ghi nhận; các Repository khác chưa xác nhận |
+| 02 | Xây dựng `IRepository<T>` và chuẩn hóa tầng Data Access | Đang thực hiện: IRepository, Repository, MovieRepository, RoomRepository, SeatRepository, UserRepository, MemberRepository và ShowtimeRepository có kết quả kiểm thử trong phạm vi đã ghi nhận; InvoiceRepository và TicketRepository đã triển khai theo interface, chờ kiểm thử bản refactor và tích hợp |
 | 03 | Refactor các Business Service theo DIP và Permission-only | Đang thực hiện: MovieService, RoomService, AuthService, StaffService, MemberService và PricingService hoàn thành trong phạm vi đã kiểm thử; các Service còn lại chưa xác nhận |
 | 04 | Hoàn thiện các nghiệp vụ Backend còn thiếu | Chưa bắt đầu |
 | 05 | Đồng bộ Business – UI Contract và tích hợp giao diện Qt | Chưa xác minh |
@@ -84,7 +84,7 @@ Trạng thái có thể sử dụng:
 - [x] `ShowtimeRepository` đã CHỐT MARKDOWN, triển khai DIP và đối chiếu `.h/.cpp` khớp 100% với hai khối code trong `ShowtimeRepository.md`. `tests/test_showtime_repository.cpp` ngày 26/11/2026 biên dịch và chạy đạt Passed 85, Failed 0, Total 85; nhánh lỗi nội bộ/rollback do ngoại lệ và kiểm hồi quy liên quan còn chờ kiểm thử.
 - [x] `SeatRepository` đã CHỐT MARKDOWN, triển khai DIP, chuẩn hóa comment và đối chiếu `.h/.cpp` với hai khối code trong `SeatRepository.md`. `tests/test_seat_repository.cpp` ngày 26/11/2026 biên dịch và chạy đạt Passed 81, Failed 0, Total 81; nhánh lỗi nội bộ/rollback do ngoại lệ và kiểm hồi quy liên quan còn chờ kiểm thử. Điều kiện lịch sử Ticket thuộc SeatService.
 - [ ] Chuẩn hóa các Concrete Repository theo interface chung.
-- [ ] Tiếp tục rà soát `SeatRepository` trong phạm vi chưa kiểm thử; refactor và kiểm thử `InvoiceRepository`, `TicketRepository` còn theo kế hoạch.
+- [ ] Tiếp tục rà soát `SeatRepository` trong phạm vi chưa kiểm thử; `InvoiceRepository` và `TicketRepository` đã CHỐT MARKDOWN, triển khai `.h/.cpp` theo `IRepository<T>` và `Repository<T>`, còn chờ kiểm thử bản refactor và tích hợp Service.
 - [ ] Bảo đảm tính toàn vẹn dữ liệu và các liên kết giữa đối tượng.
 - [ ] Kiểm thử các Repository sau khi refactor.
 
@@ -102,6 +102,8 @@ Trạng thái có thể sử dụng:
 
 **Kết quả SeatRepository đã xác minh (26/11/2026):** `tests/test_seat_repository.cpp` biên dịch bằng C++17 cùng các `.cpp` trong `src/` (trừ `main.cpp`) và chạy đạt **Passed: 81, Failed: 0, Total: 81**. Kết quả xác nhận interface, load/save, CRUD, truy vấn, liên kết Seat–Room, rollback load khi Seat sau lỗi và destructor trong phạm vi bài test. Chưa kích hoạt các nhánh lỗi nội bộ/rollback do ngoại lệ; SeatService vẫn phải kiểm tra lịch sử Ticket, kể cả vé đã hủy, trước khi xóa ghế.
 
+**Trạng thái InvoiceRepository/TicketRepository sau merge:** Code `.h/.cpp` hiện triển khai `IRepository<Invoice>` và `IRepository<Ticket>`, mỗi lớp dùng `Repository<T>` để lưu trữ. Chưa có kết quả chạy `tests/test_invoice_ticket_repository.cpp` cho bản refactor trên nhánh sau merge; chưa đánh dấu hoàn thành kiểm thử hay tích hợp với Service.
+
 ### Giai đoạn 03 – Refactor Business Service
 
 - [x] `MovieService` đã CHỐT MARKDOWN, refactor DIP qua `IRepository<Movie>&` và DI qua constructor, dùng Permission-only, giữ 12 hàm public; `.h/.cpp` khớp Markdown 100%. `tests/test_movie_service.cpp` ngày 26/11/2026 biên dịch C++17 và chạy đạt Passed: 41, Failed: 0, Total: 41 trong phạm vi bài test.
@@ -111,7 +113,7 @@ Trạng thái có thể sử dụng:
 - [x] `MemberService` đã CHỐT MARKDOWN, refactor DIP qua `IRepository<Member>&`, DI và Permission-only; giữ 8 hàm public, không có hàm private. Tìm theo phone qua `getAt()`; không đổi nghiệp vụ thành viên và điểm. `.h/.cpp` khớp Markdown 100%. `tests/test_member_service.cpp` ngày 27/11/2026 biên dịch C++17 và chạy đạt Passed: 45, Failed: 0, Total: 45; rollback khi load phone trùng và load lại sau khi sửa TXT đạt.
 - [x] `PricingService` đã CHỐT MARKDOWN, giữ ngoại lệ DIP `PricingRepository&` qua DI, Permission-only với `PRICING_VIEW`/`PRICING_UPDATE`; 8 hàm public, không có hàm private. Bỏ validation trùng ở hai hàm update, dùng `numeric_limits<int>::max()` và hạn chế tràn trung gian khi tính giảm giá; giữ nghiệp vụ, schema TXT và ghi file trước RAM. `.h/.cpp` khớp Markdown 100%. `tests/test_pricing_service.cpp` ngày 28/11/2026 biên dịch C++17 và chạy đạt Passed: 67, Failed: 0, Total: 67.
 - [ ] Kiệt tiếp tục rà soát dependency thực tế của `ShowtimeService` đã tồn tại; không triển khai Service mới trong giai đoạn hiện tại.
-- [ ] Ghi rõ phần chờ: các Service còn gọi API AuthService cũ sẽ xử lý khi đến lượt; `ShowtimeService` cần Ticket/Invoice để bảo vệ lịch sử khi hủy, xóa suất; liên kết Invoice của `MemberRepository` chưa kiểm thử.
+- [ ] Ghi rõ phần chờ: `BookingService` còn gọi `rollbackPending()` và `AuthService::requireAdmin()`; `ReportService` còn gọi `requireAdmin()`; `ShowtimeService` chưa tích hợp kiểm tra lịch sử Ticket/Invoice khi hủy, xóa suất; liên kết Invoice của `MemberRepository` chưa kiểm thử.
 - [ ] Chuyển phụ thuộc Repository sang `IRepository<T>` tại các vị trí phù hợp.
 - [ ] Chuẩn hóa kiểm tra Permission thông qua `AuthService`.
 - [ ] Chuyển các điều kiện nghiệp vụ về đúng tầng Service.
@@ -130,6 +132,8 @@ Trạng thái có thể sử dụng:
 **Kết quả MemberService đã xác minh (27/11/2026):** Biên dịch C++17 với dependency cần thiết và chạy lần lượt `tests/test_member_service.cpp` **45/45 PASS**, `tests/test_staff_service.cpp` **32/32 PASS**, `tests/test_auth_service.cpp` **31/31 PASS**, `tests/test_movie_service.cpp` **41/41 PASS**, `tests/test_room_service.cpp` **43/43 PASS**. Hoàn thành MemberService trong phạm vi đã kiểm thử. Chưa kiểm thử trực tiếp lỗi ghi TXT và chưa dùng công cụ dò rò rỉ bộ nhớ.
 
 **Kết quả PricingService đã xác minh (28/11/2026):** Biên dịch C++17 với dependency cần thiết và chạy PricingService **67/67 PASS**, MemberService **45/45 PASS**, StaffService **32/32 PASS**, AuthService **31/31 PASS**, MovieService **41/41 PASS**, RoomService **43/43 PASS**; tổng **259 PASS, 0 FAIL**. Lỗi ghi TXT đã được tái hiện: update trả false, cấu hình RAM giữ nguyên. Hoàn thành PricingService trong phạm vi đã kiểm thử; chưa kiểm chứng tính nguyên tử TXT khi lỗi ghi giữa chừng và tích hợp BookingService.
+
+Sau merge, sáu Service trên vẫn giữ kết quả kiểm thử riêng đã ghi nhận trước đó; chưa có kết quả kiểm chứng tích hợp với InvoiceRepository/TicketRepository bản refactor hoặc biên dịch toàn ứng dụng trên nhánh đã merge.
 
 Mỗi Service đi theo thứ tự rà soát → thiết kế → CHỐT MARKDOWN → code → test → cập nhật tiến độ; đối chiếu quy tắc nghiệp vụ và quy ước code trong `AGENTS.md`. Các phần phụ thuộc Repository chưa refactor, chưa kiểm thử được thực hiện sau khi dependency sẵn sàng, không đánh dấu hoàn thành trước.
 
