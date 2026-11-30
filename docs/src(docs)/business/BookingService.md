@@ -1,65 +1,352 @@
-# BookingService — bán và hủy vé tại quầy
+
+# BookingService
+
+> **Trạng thái: DRAFT – CHƯA CHỐT MARKDOWN.**
+>
+> Cơ sở: `BookingService.h/.cpp` trên nhánh `refactor/hoang-backend`, các Repository/Model hiện tại, `AGENTS.md`, `validation_rules.md` và `business_rules.md`.
+>
+> Đây là mã nguồn **đề xuất sau refactor**, chưa thay thế code thật và chưa kiểm thử.
 
 ## 1. Tổng quan
 
-`BookingService` thuộc tầng Business. Lớp nhận các Repository và `PricingService`, `AuthService` bằng tham chiếu; không sở hữu chúng và không đọc/ghi TXT trực tiếp. GUI chọn ghế, quản lý Undo và xác nhận tại quầy; Service kiểm tra lại dữ liệu khi bán hoặc hủy.
+`BookingService` thuộc tầng Business Logic, chịu trách nhiệm điều phối nghiệp vụ bán vé và hủy vé tại quầy.
 
-| Thành phần | Vai trò |
-| --- | --- |
-| `BookingService.h/.cpp` | Kiểm tra nghiệp vụ, điều phối tạo/hủy vé và lưu |
-| `ShowtimeRepository`, `SeatRepository` | Suất, phòng và ghế |
-| `TicketRepository`, `InvoiceRepository` | Vé, hóa đơn, liên kết Model và lưu TXT |
-| `MemberRepository` | Điểm thành viên |
-| `PricingService`, `AuthService` | Giá/điểm và phân quyền |
-| `Ticket`, `Invoice`, `Member` | Dữ liệu giao dịch |
-| `DateTime`, `IdGenerator`, `Validator` | Thời gian, cấp mã, kiểm tra lý do |
+Service cung cấp bốn chức năng:
 
-Mã nguồn ở `src/business/`, `src/data_access/`, `src/models/`, `src/utils/`. Dữ liệu tương ứng ở các file `showtimes.txt`, `seats.txt`, `tickets.txt`, `invoices.txt`, `members.txt`, `pricing.txt`.
+- Lấy danh sách ghế còn trống của một suất chiếu.
+- Kiểm tra danh sách ghế được chọn và tính tiền.
+- Tạo hóa đơn, tạo vé và cộng điểm thành viên.
+- Hủy vé, ghi nhận hoàn tiền và thu hồi điểm.
 
-| API | Kết quả |
-| --- | --- |
-| `getAvailableSeats(showtimeId)` | `vector<Seat*>` ghế chưa bán của suất hợp lệ |
-| `calculateBooking(showtimeId, items, memberId, summary)` | `bool`; tính giá từng vé, tổng tiền và tổng điểm |
-| `createBooking(showtimeId, items, memberId, ageConfirmed, paymentConfirmed, invoiceId)` | `bool`; tạo và lưu giao dịch |
-| `cancelTicket(ticketId, reason, refundConfirmed)` | `bool`; hủy một vé và lưu thay đổi |
+`BookingService` không trực tiếp đọc hoặc ghi file TXT. Việc quản lý dữ liệu, liên kết đối tượng và lưu trữ được thực hiện thông qua Repository.
 
-`BookingItem` chứa `seatId` và `ticketType`. `BookingSummary` chứa `ticketPrices` theo thứ tự `items`, `totalAmount` và `earnedPoints`. `rollbackBooking()` là hàm private, không phải API của GUI. Hàm hủy vé thuộc Bước 11 và được giải thích ở Mục 20.
+### Quy tắc nghiệp vụ
 
-## Hàm khởi tạo BookingService()
+**Bán vé:**
 
-### Tổng quan
+- Suất chiếu phải ở trạng thái `SCHEDULED`, chưa bắt đầu.
+- Phòng chiếu phải hoạt động.
+- Ghế phải thuộc phòng và chưa có Ticket `SOLD` trong suất đó.
+- Không được chọn trùng ghế trong cùng giao dịch.
+- Một hóa đơn chứa ít nhất một vé, tất cả cùng suất chiếu.
+- Loại vé là `REGULAR` hoặc `STUDENT`.
+- Giá, giảm giá, tiền thực trả và điểm được tính qua `PricingService`.
+- Có thể gắn một thành viên vào hóa đơn.
+- Phải xác nhận độ tuổi và đã thu tiền.
+- Chỉ thông báo thành công khi các lần lưu TXT liên quan đều thành công.
 
-Nhận các Repository, `PricingService` và `AuthService` bằng tham chiếu; không nạp hoặc lưu dữ liệu. Constructor không có giá trị trả về. Các đối tượng được truyền vào phải tồn tại lâu hơn `BookingService`.
+**Hủy vé:**
 
-### Quy trình thực hiện
+- Yêu cầu Permission `TICKET_CANCEL`.
+- Chỉ hủy vé `SOLD` trước giờ bắt đầu suất.
+- Phải xác nhận hoàn tiền và cung cấp lý do hợp lệ.
+- Hoàn toàn bộ `paidAmount`.
+- Thu hồi đúng `pointsEarned` của vé.
+- Không xóa Ticket hoặc Invoice.
+- Không thay đổi `Invoice::totalAmount`.
+- Vé `CANCELLED` không còn chiếm ghế.
+
+### File liên quan
+
+- `src/business/BookingService.h`
+- `src/business/BookingService.cpp`
+- `src/business/PricingService.h`
+- `src/business/AuthService.h`
+- `src/data_access/IRepository.h`
+- `src/data_access/TicketRepository.h`
+- `src/data_access/InvoiceRepository.h`
+- `src/models/Showtime.h`
+- `src/models/Seat.h`
+- `src/models/Ticket.h`
+- `src/models/Invoice.h`
+- `src/models/Member.h`
+- `src/utils/DateTime.h`
+- `src/utils/IdGenerator.h`
+- `src/utils/Validator.h`
+
+## 2. Kiến trúc
 
 ```text
-Bắt đầu
-    |
-    v
-Nhận bảy tham chiếu phụ thuộc
-    |
-    v
-Khởi tạo các thành viên cùng tên
-    |
-    v
-Kết thúc
+GUI
+ |
+ v
+BookingService --------> AuthService
+ |
+ +---------------------> PricingService
+ |
+ +----> IRepository<Showtime> <-- ShowtimeRepository
+ |
+ +----> IRepository<Seat>     <-- SeatRepository
+ |
+ +----> IRepository<Ticket>   <-- TicketRepository
+ |
+ +----> IRepository<Invoice>  <-- InvoiceRepository
+ |
+ +----> IRepository<Member>   <-- MemberRepository
 ```
 
-### Giải thích chi tiết từng bước kèm code C++
+### 2.1. Dependency Inversion Principle
 
-**Bước 1 — Nhận các tham chiếu và khởi tạo thành viên.**
+Service chỉ phụ thuộc vào `IRepository<T>`, không phụ thuộc trực tiếp các Concrete Repository.
+
+Các Repository vẫn thực hiện validation, link/unlink, CRUD và lưu TXT.
+
+### 2.2. Dependency Injection
+
+Các dependency được truyền vào constructor bằng tham chiếu.
+
+Service không tự tạo, không sở hữu và không giải phóng Repository.
+
+### 2.3. Permission-only
+
+- `getAvailableSeats()`: `TICKET_SELL`.
+- `calculateBooking()`: `TICKET_SELL`; các phép tính giá còn yêu cầu `PRICING_VIEW` thông qua PricingService.
+- `createBooking()`: `TICKET_SELL` và quyền tính giá tương ứng.
+- `cancelTicket()`: `TICKET_CANCEL`.
+
+Không dùng `requireAdmin()` hoặc kiểm tra role trực tiếp.
+
+### 2.4. Quản lý bộ nhớ
+
+Repository sở hữu Model sau khi `add()` thành công.
+
+Nếu `add()` trả `false`, caller vẫn sở hữu đối tượng và phải giải phóng.
+
+Các con trỏ lấy từ `findById()` hoặc `getAt()` là con trỏ mượn.
+
+### 2.5. Lưu giao dịch
+
+Bán vé:
+
+```text
+Kiem tra nghiep vu
+        |
+        v
+Them Invoice vao RAM
+        |
+        v
+Them Tickets vao RAM
+        |
+        v
+Cong diem Member
+        |
+        v
+Save Invoice
+        |
+        v
+Save Ticket
+        |
+        v
+Save Member (neu co)
+        |
+        v
+Thanh cong
+```
+
+Hủy vé:
+
+```text
+Kiem tra nghiep vu
+        |
+        v
+TicketRepository.update()
+        |
+        v
+Tru diem Member (neu co)
+        |
+        v
+Save Ticket
+        |
+        v
+Save Member (neu co)
+        |
+        v
+Thanh cong
+```
+
+Các lần lưu TXT không tạo thành một transaction nguyên tử.
+
+Nếu lưu thất bại, `storageFailed` được bật để ngăn các giao dịch bán/hủy tiếp theo trên cùng instance Service.
+
+## 3. Thuộc tính và API
+
+### 3.1. Struct
+
+| Struct | Thuộc tính | Ý nghĩa |
+|---|---|---|
+| BookingItem | seatId | Mã ghế được chọn |
+| BookingItem | ticketType | Loại vé |
+| BookingSummary | ticketPrices | Giá thực trả từng vé |
+| BookingSummary | totalAmount | Tổng tiền |
+| BookingSummary | earnedPoints | Tổng điểm |
+| TicketCalculation | basePrice | Giá gốc |
+| TicketCalculation | discountAmount | Tiền giảm |
+| TicketCalculation | paidAmount | Tiền thực trả |
+| TicketCalculation | pointsEarned | Điểm của vé |
+
+`TicketCalculation` là struct private, chỉ dùng để lưu kết quả tính giá trong giao dịch.
+
+### 3.2. Thuộc tính
+
+| Thuộc tính | Trách nhiệm |
+|---|---|
+| showtimeRepo | Tra cứu suất chiếu |
+| seatRepo | Tra cứu ghế |
+| ticketRepo | Tra cứu và quản lý vé |
+| invoiceRepo | Quản lý hóa đơn |
+| memberRepo | Tra cứu và cập nhật thành viên |
+| pricingService | Tính giá và điểm |
+| authService | Kiểm tra Permission |
+| storageFailed | Ngăn giao dịch sau lỗi lưu/rollback nghiêm trọng |
+
+### 3.3. Hàm private
+
+| Hàm | Trách nhiệm |
+|---|---|
+| isSeatSold | Kiểm tra ghế đã bán |
+| calculateBookingDetails | Kiểm tra và tính giá dùng chung |
+| rollbackBooking | Hoàn tác giao dịch bán trong RAM |
+| saveBookingData | Lưu dữ liệu giao dịch |
+
+### 3.4. Hàm public
+
+| Hàm | Kết quả |
+|---|---|
+| getAvailableSeats | vector<const Seat*> |
+| calculateBooking | bool |
+| createBooking | bool |
+| cancelTicket | bool |
+
+Giữ nguyên tên, số lượng và các tham số đầu vào của bốn hàm public. Riêng kết quả `getAvailableSeats()` đổi sang con trỏ const để hạn chế sửa Model từ GUI.
+
+## 4. Mã nguồn đề xuất
+
+### 4.1. BookingService.h
 
 ```cpp
-BookingService::BookingService(
-    ShowtimeRepository& showtimeRepo,
-    SeatRepository& seatRepo,
-    TicketRepository& ticketRepo,
-    InvoiceRepository& invoiceRepo,
-    MemberRepository& memberRepo,
-    PricingService& pricingService,
-    AuthService& authService
-)
+#ifndef BOOKING_SERVICE_H
+#define BOOKING_SERVICE_H
+
+#include <string>
+#include <vector>
+
+#include "../data_access/IRepository.h"
+
+#include "../models/Showtime.h"
+#include "../models/Seat.h"
+#include "../models/Ticket.h"
+#include "../models/Invoice.h"
+#include "../models/Member.h"
+
+#include "PricingService.h"
+#include "AuthService.h"
+
+struct BookingItem
+{
+    std::string seatId;
+    TicketType ticketType;
+};
+
+struct BookingSummary
+{
+    std::vector<double> ticketPrices;
+    double totalAmount = 0;
+    int earnedPoints = 0;
+};
+
+class BookingService
+{
+private:
+    struct TicketCalculation
+    {
+        double basePrice;
+        double discountAmount;
+        double paidAmount;
+        int pointsEarned;
+    };
+
+    IRepository<Showtime>& showtimeRepo;
+    IRepository<Seat>& seatRepo;
+    IRepository<Ticket>& ticketRepo;
+    IRepository<Invoice>& invoiceRepo;
+    IRepository<Member>& memberRepo;
+
+    PricingService& pricingService;
+    AuthService& authService;
+
+    bool storageFailed = false;
+
+    bool isSeatSold(const std::string& showtimeId, const std::string& seatId);
+
+    bool calculateBookingDetails(const std::string& showtimeId,
+                                 const std::vector<BookingItem>& items,
+                                 const std::string& memberId,
+                                 BookingSummary& summary,
+                                 std::vector<TicketCalculation>& details);
+
+    void rollbackBooking(const std::vector<std::string>& addedTicketIds,
+                         const std::string& invoiceId,
+                         bool invoiceAdded,
+                         Member* member,
+                         int oldPoints);
+
+    void saveBookingData(bool saveInvoice, bool saveMember);
+
+public:
+    BookingService(IRepository<Showtime>& showtimeRepo,
+                   IRepository<Seat>& seatRepo,
+                   IRepository<Ticket>& ticketRepo,
+                   IRepository<Invoice>& invoiceRepo,
+                   IRepository<Member>& memberRepo,
+                   PricingService& pricingService,
+                   AuthService& authService);
+
+    std::vector<const Seat*> getAvailableSeats(const std::string& showtimeId);
+
+    bool calculateBooking(const std::string& showtimeId,
+                          const std::vector<BookingItem>& items,
+                          const std::string& memberId,
+                          BookingSummary& summary);
+
+    bool createBooking(const std::string& showtimeId,
+                       const std::vector<BookingItem>& items,
+                       const std::string& memberId,
+                       bool ageConfirmed,
+                       bool paymentConfirmed,
+                       std::string& invoiceId);
+
+    bool cancelTicket(const std::string& ticketId,
+                      const std::string& reason,
+                      bool refundConfirmed);
+};
+
+#endif
+```
+
+### 4.2. BookingService.cpp
+
+```cpp
+#include "BookingService.h"
+
+#include "../models/User.h"
+#include "../models/Room.h"
+
+#include "../utils/DateTime.h"
+#include "../utils/IdGenerator.h"
+#include "../utils/Validator.h"
+
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+using namespace std;
+
+BookingService::BookingService(IRepository<Showtime>& showtimeRepo,
+                               IRepository<Seat>& seatRepo,
+                               IRepository<Ticket>& ticketRepo,
+                               IRepository<Invoice>& invoiceRepo,
+                               IRepository<Member>& memberRepo,
+                               PricingService& pricingService,
+                               AuthService& authService)
     : showtimeRepo(showtimeRepo),
       seatRepo(seatRepo),
       ticketRepo(ticketRepo),
@@ -69,282 +356,86 @@ BookingService::BookingService(
       authService(authService)
 {
 }
-```
 
-Dấu `&` tạo tham chiếu đến đối tượng bên ngoài; danh sách sau dấu `:` khởi tạo các thành viên trước khi chạy thân constructor. Thân hàm rỗng vì không cần xử lý thêm.
-
-## 2. getAvailableSeats() — xem ghế trống
-
-### Tổng quan
-
-1. Kiểm tra Showtime, Seat và Ticket Repository đã load; thiếu một nguồn thì trả danh sách rỗng.
-2. Tìm suất; yêu cầu `SCHEDULED` và chưa bắt đầu.
-3. Lấy Room đã liên kết, yêu cầu phòng đang hoạt động.
-4. Duyệt ghế của Room, bỏ qua con trỏ rỗng và ghế có Ticket `SOLD` cùng suất; trả các ghế còn lại.
-
-### Quy trình thực hiện
-
-```text
-Bắt đầu với showtimeId, tạo result rỗng
-    |
-    v
-Kiểm tra showtimeRepo, seatRepo, ticketRepo đã load
-    | thiếu dữ liệu: trả result rỗng
-    v
-Tìm Showtime theo showtimeId, kiểm tra SCHEDULED
-    | không hợp lệ: trả result rỗng
-    v
-Kiểm tra hiện tại trước startAt
-    | đã đến giờ: trả result rỗng
-    v
-Lấy Room liên kết, kiểm tra phòng đang hoạt động
-    | không hợp lệ: trả result rỗng
-    v
-Duyệt từng Seat trong Room, bỏ qua nullptr
-    |
-    v
-Gọi ticketRepo.isSeatSold(showtimeId, seatId)
-    | chưa bán: thêm Seat vào result
-    v
-Trả danh sách result
-```
-
-### Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Khởi tạo**
-
-```cpp
-vector<Seat*> BookingService::getAvailableSeats(const string& showtimeId)
+bool BookingService::isSeatSold(const string& showtimeId, const string& seatId)
 {
-    vector<Seat*> result;
-```
-
-Tạo danh sách ghế kết quả rỗng.
-
-**Bước 2 — Repository**
-
-```cpp
-    if (!showtimeRepo.isLoaded() ||
-        !seatRepo.isLoaded() ||
-        !ticketRepo.isLoaded())
+    for (int i = 0; i < ticketRepo.count(); i++)
     {
-        return result;
-    }
-```
+        const Ticket* ticket = ticketRepo.getAt(i);
 
-Nếu một nguồn chưa load, trả danh sách rỗng.
-
-**Bước 3 — Showtime**
-
-```cpp
-    Showtime* showtime = showtimeRepo.findById(showtimeId);
-    if (showtime == nullptr ||
-        showtime->getStatus() != ShowtimeStatus::SCHEDULED)
-    {
-        return result;
-    }
-```
-
-`nullptr` là không tìm thấy; chỉ nhận suất `SCHEDULED`.
-
-**Bước 4 — Thời gian**
-
-```cpp
-    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), showtime->getStartAt()))
-    {
-        return result;
-    }
-```
-
-Giờ hiện tại phải trước giờ bắt đầu.
-
-**Bước 5 — Room**
-
-```cpp
-    Room* room = showtime->getRoom();
-    if (room == nullptr || !room->isActive())
-    {
-        return result;
-    }
-```
-
-Phòng liên kết phải tồn tại và đang hoạt động.
-
-**Bước 6 — Duyệt ghế**
-
-```cpp
-    for (int i = 0; i < room->getSeatCount(); i++)
-    {
-        Seat* seat = room->getSeatAt(i);
-        if (seat == nullptr)
+        if (ticket == nullptr)
         {
-            continue;
+            throw runtime_error("Du lieu Ticket khong nhat quan");
         }
 
-        if (!ticketRepo.isSeatSold(showtimeId, seat->getSeatId()))
+        if (ticket->getShowtimeId() == showtimeId &&
+            ticket->getSeatId() == seatId &&
+            ticket->getStatus() == TicketStatus::SOLD)
         {
-            result.push_back(seat);
+            return true;
         }
     }
-```
 
-`continue` bỏ ghế rỗng; `isSeatSold()` lọc vé `SOLD`; `push_back()` thêm ghế trống.
-
-**Bước 7 — Kết quả**
-
-```cpp
-    return result;
+    return false;
 }
-```
 
-Ghế trả về là con trỏ mượn từ Repository, không giữ chỗ.
-
-## 3. calculateBooking() — kiểm tra lựa chọn và báo giá
-
-### Tổng quan
-
-Hàm kiểm tra lựa chọn và tính `BookingSummary` mà không tạo Invoice/Ticket hoặc ghi TXT. Điểm được tính riêng từng vé rồi cộng lại.
-
-### Quy trình thực hiện
-
-```text
-Bắt đầu, đặt summary mặc định và tạo calculated
-    |
-    v
-Kiểm tra Repository đã load
-    | chưa load: return false
-    v
-Kiểm tra Showtime SCHEDULED, chưa bắt đầu và Room hoạt động
-    | không hợp lệ: return false
-    v
-Kiểm tra items không rỗng và Member nếu có
-    | không hợp lệ: return false
-    v
-Duyệt từng BookingItem, tìm Seat theo roomId và seatId
-    | không có ghế: return false
-    v
-Kiểm tra ghế chưa bán, không trùng, ticketType hợp lệ
-    | không hợp lệ: return false
-    v
-Tính giá gốc, giảm giá, tiền trả và điểm của vé
-    |
-    v
-Kiểm tra tổng tiền hữu hạn, tổng điểm không tràn
-    | không hợp lệ: return false
-    v
-Cộng vào calculated, tiếp tục đến hết items
-    |
-    v
-Gán calculated cho summary; return true
-```
-
-### Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Báo giá tạm**
-
-```cpp
-bool BookingService::calculateBooking(const string& showtimeId, const vector<BookingItem>& items, const string& memberId, BookingSummary& summary)
+bool BookingService::calculateBookingDetails(const string& showtimeId,
+                                             const vector<BookingItem>& items,
+                                             const string& memberId,
+                                             BookingSummary& summary,
+                                             vector<TicketCalculation>& details)
 {
     summary = BookingSummary{};
-    BookingSummary calculated;
-```
+    details.clear();
 
-`BookingSummary{}` xóa giá trị cũ; `calculated` giữ dữ liệu chưa hoàn tất.
-
-**Bước 2 — Repository**
-
-```cpp
-    // Kiem tra cac Repository
-    if (!showtimeRepo.isLoaded() ||
-        !seatRepo.isLoaded() ||
-        !ticketRepo.isLoaded() ||
-        !memberRepo.isLoaded())
+    if (!showtimeRepo.isLoaded() || !seatRepo.isLoaded() ||
+        !ticketRepo.isLoaded() || !memberRepo.isLoaded())
     {
         return false;
     }
-```
 
-Thiếu dữ liệu đã nạp thì trả `false`.
-
-**Bước 3 — Showtime và Room**
-
-```cpp
-    // Kiem tra suat chieu
     Showtime* showtime = showtimeRepo.findById(showtimeId);
+
     if (showtime == nullptr ||
-        showtime->getStatus() != ShowtimeStatus::SCHEDULED)
+        showtime->getStatus() != ShowtimeStatus::SCHEDULED ||
+        !DateTime::isBefore(DateTime::getCurrentDateTime(), showtime->getStartAt()))
     {
         return false;
     }
-    if (!DateTime::isBefore(DateTime::getCurrentDateTime(), showtime->getStartAt()))
-    {
-        return false;
-    }
+
     Room* room = showtime->getRoom();
-    if (room == nullptr || !room->isActive())
+
+    if (room == nullptr || !room->isActive() || items.empty())
     {
         return false;
     }
-```
 
-Suất phải `SCHEDULED`, chưa bắt đầu; phòng đang hoạt động.
-
-**Bước 4 — Items và Member**
-
-```cpp
-
-    if (items.empty())
-    {
-        return false;
-    }
-    // Kiem tra thanh vien
     bool isMember = !memberId.empty();
 
     if (isMember && memberRepo.findById(memberId) == nullptr)
     {
         return false;
     }
-```
 
-Danh sách không rỗng; Member được tra khi `memberId` có giá trị.
+    BookingSummary calculated;
+    vector<TicketCalculation> calculatedDetails;
 
-**Bước 5 — Tìm Seat**
-
-```cpp
-
-    // Tinh tien tung ve
     for (int i = 0; i < static_cast<int>(items.size()); i++)
     {
         const BookingItem& item = items[i];
 
-        // Kiem tra ghe thuoc phong
-        Seat* seat = seatRepo.findById(showtime->getRoomId(), item.seatId);
+        Seat* seat = seatRepo.findById(showtime->getRoomId() + "|" + item.seatId);
 
         if (seat == nullptr)
         {
             return false;
         }
-```
 
-Duyệt từng `BookingItem`, tìm ghế theo phòng và mã ghế.
-
-**Bước 6 — Ghế đã bán**
-
-```cpp
-
-        // Kiem tra ghe da ban
-        if (ticketRepo.isSeatSold(showtimeId, item.seatId))
+        if (isSeatSold(showtimeId, item.seatId))
         {
             return false;
         }
-```
 
-Vé `SOLD` cùng suất/ghế khiến lựa chọn không hợp lệ.
-
-**Bước 7 — Trùng ghế và loại vé**
-
-```cpp
-        // Kiem tra ghe bi chon trung
         for (int j = 0; j < i; j++)
         {
             if (items[j].seatId == item.seatId)
@@ -353,93 +444,162 @@ Vé `SOLD` cùng suất/ghế khiến lựa chọn không hợp lệ.
             }
         }
 
-        // Kiem tra loai ve
         if (item.ticketType != TicketType::REGULAR &&
             item.ticketType != TicketType::STUDENT)
         {
             return false;
         }
-```
 
-Vòng trong tìm ghế chọn lặp; chỉ nhận `REGULAR`/`STUDENT`.
-
-**Bước 8 — Giá và điểm**
-
-```cpp
-
-        // Tinh gia ve
         double basePrice = pricingService.getBasePrice(seat->getSeatType());
+
         double discount = pricingService.calculateDiscount(basePrice, item.ticketType, isMember);
+
         double paidAmount = pricingService.calculatePaidAmount(basePrice, discount);
+
         int points = pricingService.calculatePoints(paidAmount, isMember);
-        if (!isfinite(paidAmount) || paidAmount < 0 ||
+
+        if (!isfinite(basePrice) ||
+            !isfinite(discount) ||
+            !isfinite(paidAmount) ||
+            basePrice < 0 ||
+            discount < 0 ||
+            discount > basePrice ||
+            paidAmount < 0 ||
+            points < 0 ||
             !isfinite(calculated.totalAmount + paidAmount) ||
             points > numeric_limits<int>::max() - calculated.earnedPoints)
         {
             return false;
         }
+
         calculated.ticketPrices.push_back(paidAmount);
         calculated.totalAmount += paidAmount;
         calculated.earnedPoints += points;
+
+        calculatedDetails.push_back({
+            basePrice,
+            discount,
+            paidAmount,
+            points
+        });
     }
-```
 
-Tính trên từng vé; `isfinite()` chặn NaN/vô cực, `numeric_limits<int>::max()` chặn tràn điểm. `push_back()` giữ đúng thứ tự vé.
-
-**Bước 9 — Công bố**
-
-```cpp
     summary = calculated;
+    details = calculatedDetails;
+
     return true;
 }
-```
 
-Chỉ gán `summary` sau khi tất cả vé đã tính xong.
+vector<const Seat*> BookingService::getAvailableSeats(const string& showtimeId)
+{
+    authService.requirePermission("TICKET_SELL");
 
-## 4. createBooking() — bán và lưu nhiều vé
+    vector<const Seat*> result;
 
-### Tổng quan
+    if (!showtimeRepo.isLoaded() || !seatRepo.isLoaded() || !ticketRepo.isLoaded())
+    {
+        return result;
+    }
 
-Hàm yêu cầu quyền bán, xác nhận tuổi và thu tiền, tạo một Invoice cùng nhiều Ticket rồi tự lưu TXT. Người bán lấy từ phiên đăng nhập. Lỗi trước khi lưu được hoàn tác trong RAM; lỗi ghi file ném ngoại lệ.
+    Showtime* showtime = showtimeRepo.findById(showtimeId);
 
-### Quy trình thực hiện
+    if (showtime == nullptr ||
+        showtime->getStatus() != ShowtimeStatus::SCHEDULED ||
+        !DateTime::isBefore(DateTime::getCurrentDateTime(), showtime->getStartAt()))
+    {
+        return result;
+    }
 
-```text
-Bắt đầu, xóa invoiceId; kiểm tra quyền TICKET_SELL
-    | thiếu quyền: throw
-    v
-Kiểm tra storageFailed, xác nhận tuổi và thu tiền
-    | lỗi trước: throw; thiếu xác nhận: return false
-    v
-Kiểm tra Repository, gọi calculateBooking()
-    | không hợp lệ: return false
-    v
-Lấy staffId, createdAt, Showtime và Member
-    |
-    v
-Sinh trước ID Invoice và các ID Ticket
-    |
-    v
-Kiểm tra giới hạn điểm, chuẩn bị giá/điểm từng vé
-    | không hợp lệ: return false
-    v
-Tạo và thêm Invoice, rồi từng Ticket
-    | lỗi trước lưu: rollbackBooking(); false hoặc throw
-    v
-Cộng điểm Member nếu có
-    |
-    v
-Lưu Invoice → Ticket → Member (nếu có)
-    | lỗi ghi: storageFailed = true; throw
-    v
-Gán invoiceId; return true
-```
+    Room* room = showtime->getRoom();
 
-### Giải thích chi tiết từng bước kèm code C++
+    if (room == nullptr || !room->isActive())
+    {
+        return result;
+    }
 
-**Bước 1 — Quyền và xác nhận**
+    for (int i = 0; i < room->getSeatCount(); i++)
+    {
+        Seat* seat = room->getSeatAt(i);
 
-```cpp
+        if (seat != nullptr && !isSeatSold(showtimeId, seat->getSeatId()))
+        {
+            result.push_back(seat);
+        }
+    }
+
+    return result;
+}
+
+bool BookingService::calculateBooking(const string& showtimeId,
+                                      const vector<BookingItem>& items,
+                                      const string& memberId,
+                                      BookingSummary& summary)
+{
+    authService.requirePermission("TICKET_SELL");
+    vector<TicketCalculation> details;
+    return calculateBookingDetails(showtimeId, items, memberId, summary, details);
+}
+
+void BookingService::rollbackBooking(const vector<string>& addedTicketIds,
+                                     const string& invoiceId,
+                                     bool invoiceAdded,
+                                     Member* member,
+                                     int oldPoints)
+{
+    try
+    {
+        if (member != nullptr)
+        {
+            member->setPoints(oldPoints);
+        }
+
+        for (int i = static_cast<int>(addedTicketIds.size()) - 1;
+             i >= 0; i--)
+        {
+            if (!ticketRepo.removeById(addedTicketIds[i]))
+            {
+                throw runtime_error("Khong the rollback Ticket");
+            }
+        }
+
+        if (invoiceAdded && !invoiceRepo.removeById(invoiceId))
+        {
+            throw runtime_error("Khong the rollback Invoice");
+        }
+    }
+    catch (...)
+    {
+        storageFailed = true;
+        throw;
+    }
+}
+
+void BookingService::saveBookingData(bool saveInvoice, bool saveMember)
+{
+    try
+    {
+        if (saveInvoice && !invoiceRepo.save())
+        {
+            throw runtime_error("Khong the luu Invoice");
+        }
+
+        if (!ticketRepo.save())
+        {
+            throw runtime_error("Khong the luu Ticket");
+        }
+
+        if (saveMember && !memberRepo.save())
+        {
+            throw runtime_error("Khong the luu Member");
+        }
+    }
+    catch (...)
+    {
+        storageFailed = true;
+        throw;
+    }
+}
+
 bool BookingService::createBooking(const string& showtimeId,
                                    const vector<BookingItem>& items,
                                    const string& memberId,
@@ -448,151 +608,92 @@ bool BookingService::createBooking(const string& showtimeId,
                                    string& invoiceId)
 {
     invoiceId = "";
+
     const User& staff = authService.requirePermission("TICKET_SELL");
+
     if (storageFailed)
     {
-        throw runtime_error("Giao dich truoc ghi TXT loi; can kiem tra du lieu truoc khi ban tiep");
+        throw runtime_error("Can kiem tra du lieu truoc khi ban tiep");
     }
-    if (!ageConfirmed || !paymentConfirmed)
+
+    if (!ageConfirmed || !paymentConfirmed || !invoiceRepo.isLoaded())
     {
         return false;
     }
-```
 
-`requirePermission()` lấy người bán hoặc ném lỗi. `storageFailed` chặn bán tiếp; thiếu xác nhận trả `false`.
-
-**Bước 2 — Kiểm tra và báo giá**
-
-```cpp
-
-    // 2. Kiem tra Repository
-    if (!showtimeRepo.isLoaded() ||
-        !seatRepo.isLoaded() ||
-        !ticketRepo.isLoaded() ||
-        !invoiceRepo.isLoaded() ||
-        !memberRepo.isLoaded())
-    {
-        return false;
-    }
-    // 3. Kiem tra du lieu va tinh tien
     BookingSummary summary;
-    if (!calculateBooking(showtimeId, items, memberId, summary))
+    vector<TicketCalculation> details;
+    if (!calculateBookingDetails(showtimeId, items, memberId, summary, details))
     {
         return false;
     }
-```
 
-Gọi `calculateBooking()` để kiểm tra lại ghế và giá tại lúc bán.
-
-**Bước 3 — Thông tin giao dịch**
-
-```cpp
-
-    // 4. Lay thong tin giao dich
-    string staffId = staff.getUserId();
-    string createdAt = DateTime::getCurrentDateTime();
-    Showtime* showtime = showtimeRepo.findById(showtimeId);
     Member* member = nullptr;
     if (!memberId.empty())
     {
         member = memberRepo.findById(memberId);
     }
-```
-
-Lấy người bán từ phiên đăng nhập và thời điểm hiện tại; Member có thể là `nullptr`.
-
-**Bước 4 — ID Invoice**
-
-```cpp
-    // 5. Sinh ID hoa don
-    vector<string> invoiceIds;
-    for (int i = 0; i < invoiceRepo.count(); i++)
-    {
-        Invoice* invoice = invoiceRepo.getAt(i);
-        if (invoice == nullptr)
-        {
-            return false;
-        }
-        invoiceIds.push_back(invoice->getInvoiceId());
-    }
-    string newInvoiceId = IdGenerator::generateNextId("INV", invoiceIds);
-```
-
-Duyệt ID đang nạp rồi sinh ID kế tiếp.
-
-**Bước 5 — ID Ticket**
-
-```cpp
-    // 6. Lay danh sach ID ve
-    vector<string> ticketIds;
-    for (int i = 0; i < ticketRepo.count(); i++)
-    {
-        Ticket* ticket = ticketRepo.getAt(i);
-        if (ticket == nullptr)
-        {
-            return false;
-        }
-        ticketIds.push_back(ticket->getTicketId());
-    }
-
-    // Sinh truoc ID cho tat ca ve
-    vector<string> newTicketIds;
-    for (int i = 0; i < static_cast<int>(items.size()); i++)
-    {
-        string ticketId = IdGenerator::generateNextId("TKT", ticketIds);
-        newTicketIds.push_back(ticketId);
-        ticketIds.push_back(ticketId);
-    }
-```
-
-Sinh đủ mã trước khi sửa RAM; thêm ID vừa sinh vào danh sách để tránh trùng.
-
-**Bước 6 — Giới hạn và giá/điểm**
-
-```cpp
-
-    // 7. Kiem tra gioi han diem
-    if (member != nullptr && summary.earnedPoints > numeric_limits<int>::max() - member->getPoints())
+    int oldPoints = member == nullptr ? 0 : member->getPoints();
+    if (member != nullptr && summary.earnedPoints > numeric_limits<int>::max() - oldPoints)
     {
         return false;
     }
 
-    vector<double> basePrices; // lưu giá gốc
-    vector<int> ticketPoints;
-    for (size_t i = 0; i < items.size(); i++)
+    vector<string> invoiceIds;
+    for (int i = 0; i < invoiceRepo.count(); i++)
     {
-        Seat* seat = seatRepo.findById(showtime->getRoomId(), items[i].seatId);
-        if (seat == nullptr)
+        const Invoice* invoice = invoiceRepo.getAt(i);
+        if (invoice == nullptr)
         {
-            return false;
+            throw runtime_error("Du lieu Invoice khong nhat quan");
         }
-        basePrices.push_back(pricingService.getBasePrice(seat->getSeatType()));
-        ticketPoints.push_back(pricingService.calculatePoints(summary.ticketPrices[i], member != nullptr));
+        invoiceIds.push_back(invoice->getInvoiceId());
     }
-```
+    string newInvoiceId = IdGenerator::generateNextId("INV", invoiceIds);
 
-Chặn tràn điểm, chuẩn bị giá gốc và điểm của từng Ticket.
+    vector<string> ticketIds;
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* ticket = ticketRepo.getAt(i);
+        if (ticket == nullptr)
+        {
+            throw runtime_error("Du lieu Ticket khong nhat quan");
+        }
+        ticketIds.push_back(ticket->getTicketId());
+    }
 
-**Bước 7 — Theo dõi rollback**
+    vector<string> newTicketIds;
+    for (int i = 0; i < static_cast<int>(items.size()); i++)
+    {
+        string id = IdGenerator::generateNextId("TKT", ticketIds);
+        newTicketIds.push_back(id);
+        ticketIds.push_back(id);
+    }
 
-```cpp
+    string createdAt = DateTime::getCurrentDateTime();
+    Showtime* showtime = showtimeRepo.findById(showtimeId);
+    if (showtime == nullptr || !DateTime::isBefore(createdAt, showtime->getStartAt()))
+    {
+        return false;
+    }
 
-    vector<string> addedTicketIds; // theo dõi các id vừa thêm
-    addedTicketIds.reserve(items.size()); //thêm dung lượng cho vector
-    bool invoiceAdded = false; // Đánh dấu Invoice đã được thêm hay chưa
-    bool ticketAddFailed = false; // vé thêm vào bị lỗi
-    int oldPoints = member == nullptr ? 0 : member->getPoints();
-```
+    vector<string> addedTicketIds;
+    addedTicketIds.reserve(items.size());
 
-`reserve()` chuẩn bị dung lượng; giữ ID vừa thêm, cờ Invoice và điểm cũ.
+    bool invoiceAdded = false;
+    bool ticketAddFailed = false;
 
-**Bước 8 — Thêm Invoice**
-
-```cpp
     try
     {
-        // tạo hóa đơn
-        Invoice* invoice = new Invoice(newInvoiceId, showtimeId, staffId, memberId, createdAt, summary.totalAmount);
+        Invoice* invoice = new Invoice(
+            newInvoiceId,
+            showtimeId,
+            staff.getUserId(),
+            memberId,
+            createdAt,
+            summary.totalAmount
+        );
+
         try
         {
             if (!invoiceRepo.add(invoice))
@@ -606,50 +707,47 @@ Chặn tràn điểm, chuẩn bị giá gốc và điểm của từng Ticket.
             delete invoice;
             throw;
         }
+
         invoiceAdded = true;
-```
 
-`new` cấp phát; Service xóa nếu Repository chưa nhận quyền sở hữu.
-
-**Bước 9 — Thêm Ticket**
-
-```cpp
-        // Tạo từng vé
-        for (size_t i = 0; i < items.size(); i++)
+        for (int i = 0; i < static_cast<int>(items.size()); i++)
         {
-            double paidAmount = summary.ticketPrices[i];
-            addedTicketIds.push_back(newTicketIds[i]);
-            Ticket* ticket = nullptr;
+            const TicketCalculation& price = details[i];
+
+            Ticket* ticket = new Ticket(
+                newTicketIds[i],
+                newInvoiceId,
+                showtimeId,
+                items[i].seatId,
+                items[i].ticketType,
+                price.basePrice,
+                price.discountAmount,
+                price.paidAmount,
+                price.pointsEarned,
+                TicketStatus::SOLD,
+                "", "", "", 0
+            );
+
             try
             {
-                ticket = new Ticket(newTicketIds[i], newInvoiceId, showtimeId,
-                                    items[i].seatId, items[i].ticketType,
-                                    basePrices[i], basePrices[i] - paidAmount,
-                                    paidAmount, ticketPoints[i], TicketStatus::SOLD,
-                                    "", "", "", 0);
+                addedTicketIds.push_back(newTicketIds[i]);
+
                 if (!ticketRepo.add(ticket))
                 {
-                    delete ticket;
                     addedTicketIds.pop_back();
+                    delete ticket;
                     ticketAddFailed = true;
                     break;
                 }
             }
             catch (...)
             {
-                delete ticket;
                 addedTicketIds.pop_back();
+                delete ticket;
                 throw;
             }
         }
-```
 
-Tạo từng vé, gọi `add()`. Nhánh thất bại xóa con trỏ chưa nhận và bỏ ID khỏi danh sách.
-
-**Bước 10 — Cộng điểm/ngoại lệ RAM**
-
-```cpp
-        
         if (!ticketAddFailed && member != nullptr)
         {
             member->setPoints(oldPoints + summary.earnedPoints);
@@ -657,276 +755,98 @@ Tạo từng vé, gọi `add()`. Nhánh thất bại xóa con trỏ chưa nhận
     }
     catch (...)
     {
-        rollbackBooking(addedTicketIds,newInvoiceId, invoiceAdded, member, oldPoints);
+        rollbackBooking(addedTicketIds, newInvoiceId, invoiceAdded, member, oldPoints);
         throw;
     }
-```
 
-Chỉ cộng khi mọi vé đã thêm. `catch (...)` rollback và `throw;` ném lại lỗi.
-
-**Bước 11 — `add()` trả false**
-
-```cpp
     if (ticketAddFailed)
     {
-        rollbackBooking(addedTicketIds,newInvoiceId, invoiceAdded, member, oldPoints);
+        rollbackBooking(addedTicketIds, newInvoiceId, invoiceAdded, member, oldPoints);
+
         return false;
     }
-```
 
-Rollback RAM rồi trả `false`.
+    saveBookingData(true, member != nullptr);
 
-**Bước 12 — Lưu TXT**
-
-```cpp
-
-    // Tu lan ghi dau tien, file co the da thay doi du save() tra false.
-    try
-    {
-        if (!invoiceRepo.save())
-        {
-            throw runtime_error("Khong the ghi file Invoice");
-        }
-        if (!ticketRepo.save())
-        {
-            throw runtime_error("Khong the ghi file Ticket; Invoice co the da duoc luu");
-        }
-        if (member != nullptr && !memberRepo.save())
-        {
-            throw runtime_error("Khong the ghi file Member; Invoice/Ticket co the da duoc luu");
-        }
-    }
-    catch (...)
-    {
-        storageFailed = true;
-        throw;
-    }
-```
-
-Lưu Invoice → Ticket → Member; lỗi ghi đặt `storageFailed` và ném ngoại lệ.
-
-**Bước 13 — Thành công**
-
-```cpp
     invoiceId = newInvoiceId;
     return true;
 }
-```
 
-Chỉ lúc này mới gán `invoiceId` và trả `true`.
-
-#### rollbackBooking() — hoàn tác RAM trước khi lưu
-
-**Bước 1 — Điểm**
-
-```cpp
-void BookingService::rollbackBooking(const vector<string>& addedTicketIds,
-                                     const string& invoiceId,
-                                     bool invoiceAdded,
-                                     Member* member,
-                                     int oldPoints)
+bool BookingService::cancelTicket(const string& ticketId,
+                                  const string& reason,
+                                  bool refundConfirmed)
 {
-    // Khoi phuc diem thanh vien
-    if (member != nullptr)
-    {
-        member->setPoints(oldPoints);
-    }
-```
+    const User& user = authService.requirePermission("TICKET_CANCEL");
 
-Nếu có Member, khôi phục điểm cũ.
-
-**Bước 2 — Ticket**
-
-```cpp
-    // Rollback Ticket theo thu tu nguoc
-    for (int i = static_cast<int>(addedTicketIds.size()) - 1; i >= 0; i--)
-    {
-        if (!ticketRepo.rollbackPending(addedTicketIds[i]))
-        {
-            throw runtime_error("Khong the rollback Ticket trong RAM");
-        }
-    }
-```
-
-Duyệt vé vừa thêm từ cuối về đầu; `rollbackPending()` tháo liên kết và xóa vé chưa lưu.
-
-**Bước 3 — Invoice**
-
-```cpp
-    // Rollback Invoice sau khi da xoa het Ticket
-    if (invoiceAdded && !invoiceRepo.rollbackPending(invoiceId))
-    {
-        throw runtime_error("Khong the rollback Invoice trong RAM");
-    }
-}
-```
-
-Sau khi vé đã tháo hết mới hoàn tác Invoice pending.
-
-## 5. Kiểm thử Bước 10 và giới hạn
-
-`tests/test_booking_service.cpp` đã chạy **55 PASS, 0 FAIL** ngày 2026-11-22: báo giá và điểm từng vé, quyền bán, xác nhận tại quầy, liên kết Model, lưu/đọc lại, rollback trực tiếp một/nhiều Ticket pending và lỗi ghi Invoice/Ticket/Member bằng file tạm. Test kiểm tra `rollbackPending()` nhiều Ticket qua Repository; **chưa tự động ép `TicketRepository::add()` thất bại giữa `createBooking()`** để đi qua `rollbackBooking()` trong tình huống đó.
-
-## 20. Hủy vé — Bước 11
-
-### 20.1. Tổng quan
-
-`cancelTicket(ticketId, reason, refundConfirmed)` hủy **một Ticket**. Chỉ Admin có quyền `TICKET_CANCEL` được gọi; Admin ID lấy từ phiên đăng nhập. Vé và hóa đơn được giữ làm lịch sử, Invoice không đổi tổng tiền. GUI nhập lý do, xác nhận đã hoàn tiền tại quầy, gọi Service và làm mới sơ đồ ghế. Service không thực hiện chuyển tiền điện tử.
-
-Trạng thái bán ghế được suy ra từ `TicketRepository::isSeatSold(showtimeId, seatId)`. Sau khi vé chuyển từ `SOLD` sang `CANCELLED`, ghế tự trở lại danh sách có thể bán; `Seat` không bị sửa. Nếu bán lại, hệ thống tạo Ticket ID mới và giữ vé cũ.
-
-### 20.2. Tổng quan quy trình
-
-1. Yêu cầu vai trò Admin và quyền RBAC `TICKET_CANCEL`; chặn khi `storageFailed` đã bật.
-2. Kiểm tra các Repository đã load, đã xác nhận hoàn tiền và `reason` hợp lệ theo `Validator::isValidText()`.
-3. Tìm Ticket `SOLD`; đối chiếu con trỏ Invoice, Showtime, Seat và bảo đảm Ticket có trong danh sách Ticket của Invoice.
-4. Lấy thời điểm hiện tại; suất chưa bắt đầu và thời điểm hủy không trước thời điểm lập Invoice.
-5. Nếu Invoice có Member, đối chiếu liên kết và bảo đảm điểm hiện có đủ thu hồi đúng `ticket->getPointsEarned()`.
-6. Gọi `Ticket::markCancelled()`, trừ điểm Member nếu có; lưu **Ticket → Member**. Không lưu Invoice vì dữ liệu Invoice không đổi.
-
-### 20.3. Quy trình thực hiện
-
-```text
-Bắt đầu, requireAdmin() và requirePermission("TICKET_CANCEL")
-    | thiếu quyền: throw
-    v
-Kiểm tra storageFailed và các Repository đã load
-    | lỗi lưu trước: throw; chưa load: return false
-    v
-Kiểm tra refundConfirmed và Validator::isValidText(reason)
-    | không hợp lệ: return false
-    v
-Tìm Ticket theo ticketId, yêu cầu trạng thái SOLD
-    | không hợp lệ: return false
-    v
-Đối chiếu Invoice, Showtime, Seat và liên kết Repository
-    | liên kết sai: return false
-    v
-Xác nhận Ticket có trong danh sách của Invoice
-    | không có: return false
-    v
-Lấy cancelledAt; kiểm tra suất chưa bắt đầu
-    | đã bắt đầu: return false
-    v
-Kiểm tra cancelledAt không trước Invoice.createdAt
-    | không hợp lệ: return false
-    v
-Nếu có Member: kiểm tra liên kết và đủ pointsEarned
-    | không đủ điểm: return false
-    v
-Gọi ticket->markCancelled(); trừ điểm Member nếu có
-    |
-    v
-Lưu ticketRepo.save(), rồi memberRepo.save() nếu có Member
-    | lỗi ghi: storageFailed = true; throw
-    v
-Return true; Ticket hủy không còn chiếm ghế
-```
-
-### 20.4. Giải thích chi tiết từng bước kèm code C++
-
-**Bước 1 — Phân quyền và chặn dữ liệu lỗi**
-
-```cpp
-bool BookingService::cancelTicket(const string& ticketId, const string& reason, bool refundConfirmed)
-{
-    const User& admin = authService.requireAdmin();
-    authService.requirePermission("TICKET_CANCEL");
     if (storageFailed)
     {
-        throw runtime_error("Giao dich truoc ghi TXT loi; can kiem tra du lieu truoc khi huy tiep");
+        throw runtime_error("Can kiem tra du lieu truoc khi huy tiep");
     }
-```
 
-`requireAdmin()` kiểm tra vai trò; `requirePermission()` kiểm tra RBAC. `storageFailed` ngăn hủy tiếp trên cùng Service sau lỗi ghi.
-
-**Bước 2 — Kiểm tra nguồn và xác nhận**
-
-```cpp
-    if (!showtimeRepo.isLoaded() || !seatRepo.isLoaded() ||
-        !ticketRepo.isLoaded() || !invoiceRepo.isLoaded() ||
+    if (!showtimeRepo.isLoaded() ||
+        !seatRepo.isLoaded() ||
+        !ticketRepo.isLoaded() ||
+        !invoiceRepo.isLoaded() ||
         !memberRepo.isLoaded())
     {
         return false;
     }
+
     if (!refundConfirmed || !Validator::isValidText(reason))
     {
         return false;
     }
-```
 
-Repository phải đã load. GUI phải xác nhận hoàn tiền, và `Validator::isValidText()` từ chối lý do rỗng, chỉ khoảng trắng, ký tự `|` hoặc ký tự điều khiển.
-
-**Bước 3 — Tìm vé đang bán**
-
-```cpp
     Ticket* ticket = ticketRepo.findById(ticketId);
+
     if (ticket == nullptr || ticket->getStatus() != TicketStatus::SOLD)
     {
         return false;
     }
-```
 
-Chỉ Ticket tồn tại và còn `SOLD` được hủy.
-
-**Bước 4 — Đối chiếu liên kết cơ bản**
-
-```cpp
     Invoice* invoice = ticket->getInvoice();
     const Showtime* showtime = ticket->getShowtime();
-    if (invoice == nullptr || showtime == nullptr || ticket->getSeat() == nullptr ||
+
+    if (invoice == nullptr ||
+        showtime == nullptr ||
+        ticket->getSeat() == nullptr ||
         invoiceRepo.findById(ticket->getInvoiceId()) != invoice ||
         showtimeRepo.findById(ticket->getShowtimeId()) != showtime ||
         invoice->getShowtimeId() != ticket->getShowtimeId())
     {
         return false;
     }
-```
 
-Kiểm tra Invoice, Showtime, Seat và con trỏ của chúng còn đúng đối tượng trong Repository.
+    bool linked = false;
 
-**Bước 5 — Xác nhận Ticket thuộc Invoice**
-
-```cpp
-    bool linkedToInvoice = false;
     for (int i = 0; i < invoice->getTicketCount(); i++)
     {
         if (invoice->getTicketAt(i) == ticket)
         {
-            linkedToInvoice = true;
+            linked = true;
             break;
         }
     }
-    if (!linkedToInvoice)
+
+    if (!linked)
     {
         return false;
     }
-```
 
-Duyệt danh sách vé của Invoice; chỉ so sánh ID sẽ chưa đủ khi con trỏ liên kết đã sai.
+    string cancelledAt = DateTime::getCurrentDateTime();
 
-**Bước 6 — Kiểm tra thời gian**
-
-```cpp
-
-    const string cancelledAt = DateTime::getCurrentDateTime();
     if (!DateTime::isBefore(cancelledAt, showtime->getStartAt()) ||
         DateTime::isBefore(cancelledAt, invoice->getCreatedAt()))
     {
         return false;
     }
-```
-
-`cancelledAt` phải trước giờ chiếu và không trước thời điểm lập hóa đơn.
-
-**Bước 7 — Kiểm tra Member và điểm**
-
-```cpp
 
     Member* member = nullptr;
+
     if (!invoice->getMemberId().empty())
     {
         member = memberRepo.findById(invoice->getMemberId());
+
         if (member == nullptr || invoice->getMember() != member ||
             member->getPoints() < ticket->getPointsEarned())
         {
@@ -937,36 +857,34 @@ Duyệt danh sách vé của Invoice; chỉ so sánh ID sẽ chưa đủ khi con
     {
         return false;
     }
-```
 
-Nếu Invoice có Member, liên kết phải đúng và điểm đủ thu hồi `pointsEarned` đã lưu trên Ticket. Không tính lại điểm.
-
-**Bước 8 — Đổi Ticket và điểm trong RAM**
-
-```cpp
-    // ghi lại thông tin hủy trên vé
-    ticket->markCancelled(cancelledAt, admin.getUserId(), reason);
-    if (member != nullptr)
-    {
-        member->setPoints(member->getPoints() - ticket->getPointsEarned());
-    }
-```
-
-`markCancelled()` ghi thời gian, Admin, lý do, trạng thái `CANCELLED` và tiền hoàn bằng tiền trả; Member bị trừ đúng điểm của vé.
-
-**Bước 9 — Lưu Ticket rồi Member**
-
-```cpp
+    Ticket cancelled(
+        ticket->getTicketId(),
+        ticket->getInvoiceId(),
+        ticket->getShowtimeId(),
+        ticket->getSeatId(),
+        ticket->getTicketType(),
+        ticket->getBasePrice(),
+        ticket->getDiscountAmount(),
+        ticket->getPaidAmount(),
+        ticket->getPointsEarned(),
+        TicketStatus::CANCELLED,
+        cancelledAt,
+        user.getUserId(),
+        reason,
+        ticket->getPaidAmount()
+    );
 
     try
     {
-        if (!ticketRepo.save())
+        if (!ticketRepo.update(cancelled))
         {
-            throw runtime_error("Khong the ghi file Ticket khi huy ve");
+            return false;
         }
-        if (member != nullptr && !memberRepo.save())
+
+        if (member != nullptr)
         {
-            throw runtime_error("Khong the ghi file Member sau khi huy ve; Ticket co the da duoc luu");
+            member->setPoints(member->getPoints() - ticket->getPointsEarned());
         }
     }
     catch (...)
@@ -974,21 +892,920 @@ Nếu Invoice có Member, liên kết phải đúng và điểm đủ thu hồi 
         storageFailed = true;
         throw;
     }
-```
 
-Không lưu Invoice vì dữ liệu Invoice không đổi. Lỗi ghi đặt `storageFailed` và ném ngoại lệ; file có thể đã ghi một phần.
+    saveBookingData(false, member != nullptr);
 
-**Bước 10 — Trả thành công**
-
-```cpp
     return true;
 }
 ```
 
-Chỉ khi các lần ghi cần thiết hoàn tất mới trả `true`. Ghế tự trống vì `isSeatSold()` bỏ qua Ticket `CANCELLED`.
+## 5. Giải thích từng hàm
 
-### 20.5. Kiểm thử và phạm vi còn lại
+### 5.1. Constructor
 
-`tests/test_cancel_ticket.cpp` đã chạy **32 PASS, 0 FAIL** ngày 2026-11-22: hủy hợp lệ, quyền Admin/Staff và thiếu permission, xác nhận hoàn tiền, lý do, điểm không đủ, suất đã bắt đầu, liên kết thiếu, thời điểm hủy trước Invoice, một vé trong hóa đơn nhiều vé, ghế trống và bán lại, không có Member, đọc lại vé hủy, lỗi lưu Ticket/Member và chặn giao dịch tiếp trên cùng Service. Test Repository vé/hóa đơn liên quan đã chạy **149 PASS, 0 FAIL**.
+**Tổng quan**
 
-Phần hủy vé Backend đã triển khai và kiểm thử PASS. Bước 11 còn nghiệp vụ lịch sử hóa đơn, suy ra trạng thái Invoice/tiền còn lại và thống kê. Chưa có transaction đa file hoặc tự phục hồi sau lỗi ghi; `storageFailed` chỉ sống cùng đối tượng Service.
+Khởi tạo BookingService bằng bảy dependency.
+
+Tham số gồm năm `IRepository<T>&`, một `PricingService&` và một `AuthService&`.
+
+Không trả kết quả, không yêu cầu Permission.
+
+**Luồng hoạt động chi tiết**
+
+```text
+Nhan 7 dependency
+        |
+        v
+Khoi tao cac thuoc tinh tham chieu
+        |
+        v
+storageFailed = false
+        |
+        v
+Ket thuc
+```
+
+**Giải thích chi tiết từng đoạn code**
+
+Danh sách khởi tạo sau dấu `:` gắn từng thuộc tính tham chiếu với đối tượng được truyền vào.
+
+Ví dụ:
+
+```cpp
+: showtimeRepo(showtimeRepo),
+  seatRepo(seatRepo)
+```
+
+Tên bên trái là thuộc tính của lớp, tên trong ngoặc là tham số constructor.
+
+Service không tạo bản sao Repository, không gọi `new` và không quản lý vòng đời dependency.
+
+`storageFailed` được khởi tạo bằng `false` ngay trong khai báo thuộc tính.
+
+### 5.2. isSeatSold()
+
+**Tổng quan**
+
+Kiểm tra một ghế có Ticket `SOLD` trong suất chiếu hay không.
+
+Tham số:
+
+- `showtimeId`: mã suất chiếu.
+- `seatId`: mã ghế.
+
+Trả `true` nếu đã bán, `false` nếu chưa bán.
+
+**Luồng hoạt động chi tiết**
+
+```text
+Duyet Ticket trong Repository
+        |
+        v
+Ticket nullptr?
+   |           |
+  Co         Khong
+   |           |
+Exception      v
+        Trung showtimeId?
+                |
+                v
+           Trung seatId?
+                |
+                v
+          Trang thai SOLD?
+             |       |
+            Co      Khong
+             |       |
+           true    Tiep tuc
+                       |
+                       v
+                Het Ticket?
+                       |
+                       v
+                     false
+```
+
+**Giải thích chi tiết từng đoạn code**
+
+Vòng lặp:
+
+```cpp
+for (int i = 0; i < ticketRepo.count(); i++)
+```
+
+duyệt tất cả Ticket trong RAM.
+
+`ticketRepo.getAt(i)` trả về con trỏ đến Ticket tại vị trí `i`.
+
+Nếu con trỏ `nullptr`, hàm ném exception vì danh sách đang duyệt có dữ liệu không nhất quán.
+
+Ba điều kiện `showtimeId`, `seatId` và `status` phải cùng đúng.
+
+Ticket `CANCELLED` không chiếm ghế nên không làm hàm trả `true`.
+
+**Lý do thêm helper:** `IRepository<Ticket>` không có `isSeatSold()`. Helper thay thế lời gọi trực tiếp đến Concrete Repository trong code cũ.
+
+### 5.3. calculateBookingDetails()
+
+**Tổng quan**
+
+Đây là helper xử lý kiểm tra nghiệp vụ và tính giá dùng chung.
+
+Tham số:
+
+- `showtimeId`: suất chiếu.
+- `items`: danh sách ghế và loại vé.
+- `memberId`: mã thành viên, có thể rỗng.
+- `summary`: kết quả tổng hợp.
+- `details`: giá và điểm chi tiết từng vé.
+
+Trả `true` khi toàn bộ lựa chọn hợp lệ.
+
+Không thêm, sửa hoặc xóa dữ liệu Repository.
+
+**Luồng hoạt động chi tiết**
+
+```text
+Reset summary va details
+          |
+          v
+Kiem tra Repository loaded
+          |
+          v
+Tim Showtime
+          |
+          v
+Kiem tra SCHEDULED va thoi gian
+          |
+          v
+Kiem tra Room active
+          |
+          v
+Kiem tra items va Member
+          |
+          v
+Duyet tung BookingItem
+          |
+          v
+Tim Seat bang khoa ghep
+          |
+          v
+Kiem tra ghe da ban
+          |
+          v
+Kiem tra ghe trung
+          |
+          v
+Kiem tra TicketType
+          |
+          v
+PricingService tinh gia va diem
+          |
+          v
+Kiem tra ket qua tinh toan
+          |
+          v
+Luu ket qua vao bien tam
+          |
+          v
+Con BookingItem?
+     |          |
+    Co        Khong
+     |          |
+  Lap lai       v
+           Gan output
+                |
+                v
+              true
+```
+
+Mỗi nhánh kiểm tra không hợp lệ trả `false`.
+
+**Giải thích chi tiết từng đoạn code**
+
+Đầu tiên:
+
+```cpp
+summary = BookingSummary{};
+details.clear();
+```
+
+xóa kết quả cũ. `BookingSummary{}` tạo một struct với các giá trị mặc định.
+
+Kiểm tra `isLoaded()` nhằm tránh xử lý khi dữ liệu chưa được nạp.
+
+`showtimeRepo.findById()` tìm suất chiếu.
+
+`DateTime::isBefore()` xác nhận thời điểm hiện tại đứng trước thời gian bắt đầu.
+
+`showtime->getRoom()` lấy phòng đã liên kết. Nếu phòng không tồn tại hoặc không hoạt động, giao dịch không hợp lệ.
+
+`items.empty()` ngăn bán hóa đơn không có vé.
+
+`isMember` được xác định bằng:
+
+```cpp
+bool isMember = !memberId.empty();
+```
+
+Nếu có mã thành viên thì phải tìm được Member.
+
+Trong vòng lặp, `const BookingItem& item = items[i]` lấy tham chiếu chỉ đọc đến lựa chọn hiện tại, không tạo bản sao.
+
+Ghế được tìm bằng:
+
+```cpp
+showtime->getRoomId() + "|" + item.seatId
+```
+
+Đây là khóa ghép được `SeatRepository` sử dụng. `IRepository<Seat>` chỉ có `findById(const string&)`, nên không thể gọi overload hai tham số của Concrete Repository.
+
+`isSeatSold()` kiểm tra ghế đã bán.
+
+Vòng lặp `j` duyệt các lựa chọn trước `i` để phát hiện chọn trùng ghế.
+
+TicketType phải là `REGULAR` hoặc `STUDENT`.
+
+Bốn hàm PricingService được gọi lần lượt:
+
+```cpp
+getBasePrice()
+calculateDiscount()
+calculatePaidAmount()
+calculatePoints()
+```
+
+Các hàm này có trách nhiệm tính giá và kiểm tra quyền `PRICING_VIEW` theo hợp đồng PricingService.
+
+`isfinite()` kiểm tra số thực hữu hạn.
+
+`numeric_limits<int>::max()` lấy giá trị lớn nhất của `int`, giúp tránh tràn số khi cộng điểm.
+
+`calculated` và `calculatedDetails` là các biến tạm. Chỉ khi tất cả vé hợp lệ mới gán kết quả ra ngoài.
+
+Điểm khác code cũ: `createBooking()` không cần tính lại giá gốc và điểm của từng vé.
+
+### 5.4. getAvailableSeats()
+
+**Tổng quan**
+
+Lấy các ghế còn trống của một suất chiếu.
+
+Tham số: `showtimeId`.
+
+Trả `vector<const Seat*>`.
+
+**Luồng hoạt động chi tiết**
+
+```text
+requirePermission(TICKET_SELL)
+          |
+          v
+Kiem tra Repository
+          |
+          v
+Tim Showtime
+          |
+          v
+Kiem tra thoi gian va trang thai
+          |
+          v
+Lay Room
+          |
+          v
+Duyet cac Seat trong Room
+          |
+          v
+Seat nullptr?
+   |           |
+  Co         Khong
+   |           |
+Bo qua         v
+          isSeatSold?
+           |      |
+          Co    Khong
+           |      |
+         Bo qua  push_back
+                    |
+                    v
+               Duyet tiep
+                    |
+                    v
+               return result
+```
+
+**Giải thích chi tiết từng đoạn code**
+
+`requirePermission("TICKET_SELL")` kiểm tra quyền trước khi truy vấn.
+
+`result` là vector kết quả, ban đầu rỗng.
+
+Nếu dữ liệu chưa load, suất không hợp lệ hoặc phòng không hoạt động, hàm trả vector rỗng.
+
+`room->getSeatCount()` trả số ghế được liên kết với phòng.
+
+`room->getSeatAt(i)` lấy từng Seat.
+
+Nếu Seat tồn tại và chưa bán, `push_back()` thêm con trỏ vào vector.
+
+Sử dụng `const Seat*` để bên gọi không thể sửa Seat qua con trỏ kết quả.
+
+### 5.5. calculateBooking()
+
+**Tổng quan**
+
+Kiểm tra lựa chọn ghế và trả thông tin tính tiền.
+
+Không thay đổi dữ liệu.
+
+**Luồng hoạt động chi tiết**
+
+```text
+requirePermission(TICKET_SELL)
+          |
+          v
+Tao vector details
+          |
+          v
+calculateBookingDetails()
+          |
+          v
+Tra ket qua bool
+```
+
+**Giải thích chi tiết từng đoạn code**
+
+Hàm kiểm tra Permission `TICKET_SELL`.
+
+`details` là vector tạm dùng để nhận thông tin tính giá từng vé.
+
+Hàm gọi helper chung và trả trực tiếp giá trị `bool`.
+
+`summary` được truyền bằng tham chiếu để nhận tổng tiền, điểm và danh sách giá.
+
+Không tạo Invoice, Ticket hoặc ghi TXT.
+
+### 5.6. rollbackBooking()
+
+**Tổng quan**
+
+Hoàn tác những thay đổi RAM đã thực hiện khi tạo Booking thất bại trước giai đoạn lưu file.
+
+Tham số:
+
+- `addedTicketIds`: ID các Ticket đã thêm thành công.
+- `invoiceId`: mã Invoice mới.
+- `invoiceAdded`: Invoice đã thêm hay chưa.
+- `member`: thành viên liên quan.
+- `oldPoints`: điểm trước giao dịch.
+
+Không trả kết quả.
+
+**Luồng hoạt động chi tiết**
+
+```text
+Bat dau rollback
+       |
+       v
+Member != nullptr?
+       |
+       +-- Co --> Khoi phuc oldPoints
+       |
+       v
+Duyet addedTicketIds nguoc
+       |
+       v
+ticketRepo.removeById()
+       |
+       +-- false --> exception
+       |
+       v
+invoiceAdded?
+       |
+       +-- Co --> invoiceRepo.removeById()
+       |                  |
+       |                  +-- false --> exception
+       |
+       v
+Ket thuc
+```
+
+Khi exception:
+
+```text
+catch (...)
+    |
+    v
+storageFailed = true
+    |
+    v
+throw
+```
+
+**Giải thích chi tiết từng đoạn code**
+
+Nếu `member != nullptr`, `setPoints(oldPoints)` phục hồi số điểm cũ.
+
+Vòng lặp đi ngược danh sách Ticket:
+
+```cpp
+for (int i = static_cast<int>(addedTicketIds.size()) - 1;
+     i >= 0; i--)
+```
+
+`static_cast<int>` chuyển kích thước vector từ kiểu số nguyên không dấu sang `int` để vòng lặp có thể giảm xuống `-1`.
+
+`ticketRepo.removeById()` thực hiện unlink và xóa Ticket.
+
+Sau khi xóa các Ticket mới, Invoice không còn tham chiếu đến chúng nên có thể xóa bằng `invoiceRepo.removeById()`.
+
+Nếu một thao tác rollback thất bại, `catch (...)` bật `storageFailed` và ném lại lỗi.
+
+**Giới hạn:** Hàm chỉ rollback những Ticket được ghi nhận trong `addedTicketIds`. Trường hợp exception xảy ra bên trong thao tác thêm hoặc cập nhật liên kết vẫn cần kiểm thử riêng.
+
+### 5.7. saveBookingData()
+
+**Tổng quan**
+
+Lưu các Repository liên quan sau khi dữ liệu RAM đã được cập nhật.
+
+Tham số:
+
+- `saveInvoice`: có lưu Invoice không.
+- `saveMember`: có lưu Member không.
+
+Không trả kết quả; lỗi lưu được báo bằng exception.
+
+**Luồng hoạt động chi tiết**
+
+```text
+saveInvoice?
+    |
+    +-- Co --> invoiceRepo.save()
+    |
+    v
+ticketRepo.save()
+    |
+    v
+saveMember?
+    |
+    +-- Co --> memberRepo.save()
+    |
+    v
+Ket thuc
+```
+
+Bất kỳ `save()` trả `false` hoặc ném exception:
+
+```text
+Loi save
+    |
+    v
+storageFailed = true
+    |
+    v
+Nem lai exception
+```
+
+**Giải thích chi tiết từng đoạn code**
+
+`saveInvoice` và `saveMember` điều khiển các bước lưu cần thiết.
+
+Khi bán vé, Service gọi:
+
+```cpp
+saveBookingData(true, member != nullptr);
+```
+
+Khi hủy vé:
+
+```cpp
+saveBookingData(false, member != nullptr);
+```
+
+Trong trường hợp hủy, Invoice không bị sửa nên không cần lưu lại.
+
+Nếu `save()` trả `false`, hàm chủ động ném `runtime_error`.
+
+`catch (...)` bắt lỗi để đặt `storageFailed = true`.
+
+`throw;` ném lại exception đang được xử lý.
+
+Không rollback RAM sau khi bắt đầu ghi vì một hoặc nhiều file TXT có thể đã thay đổi.
+
+### 5.8. createBooking()
+
+**Tổng quan**
+
+Tạo một hóa đơn và các Ticket tương ứng, cộng điểm thành viên và lưu TXT.
+
+Tham số:
+
+- `showtimeId`: mã suất chiếu.
+- `items`: các ghế và loại vé.
+- `memberId`: thành viên, có thể rỗng.
+- `ageConfirmed`: xác nhận đủ tuổi.
+- `paymentConfirmed`: xác nhận thu tiền.
+- `invoiceId`: mã hóa đơn đầu ra.
+
+Trả `true` khi lưu thành công.
+
+**Luồng hoạt động chi tiết**
+
+```text
+Reset invoiceId
+       |
+       v
+requirePermission(TICKET_SELL)
+       |
+       v
+Kiem tra storageFailed
+       |
+       v
+Kiem tra ageConfirmed/paymentConfirmed
+       |
+       v
+calculateBookingDetails()
+       |
+       +-- false --> return false
+       |
+       v
+Lay Member, oldPoints
+       |
+       v
+Kiem tra tran diem
+       |
+       v
+Sinh Invoice ID
+       |
+       v
+Sinh Ticket IDs
+       |
+       v
+Kiem tra lai thoi gian
+       |
+       v
+Tao Invoice
+       |
+       v
+invoiceRepo.add()
+       |
+       +-- false --> return false
+       |
+       v
+Tao va add tung Ticket
+       |
+       +-- false --> rollback --> false
+       |
+       +-- exception --> rollback --> throw
+       |
+       v
+Cong diem Member
+       |
+       v
+saveBookingData()
+       |
+       v
+Gan invoiceId
+       |
+       v
+return true
+```
+
+**Giải thích chi tiết từng đoạn code**
+
+`invoiceId = ""` bảo đảm không trả mã hóa đơn mới khi giao dịch thất bại.
+
+`requirePermission()` trả tham chiếu đến User đang thực hiện giao dịch. `staff.getUserId()` được dùng làm mã nhân viên lập hóa đơn.
+
+`storageFailed` ngăn giao dịch tiếp theo nếu trước đó có lỗi nghiêm trọng.
+
+Hai biến xác nhận tuổi và thanh toán phải bằng `true`.
+
+`calculateBookingDetails()` tính giá và kiểm tra lại dữ liệu ngay trước khi bán.
+
+`member` là con trỏ mượn. Nếu không có thành viên, con trỏ bằng `nullptr`.
+
+`oldPoints` lưu điểm ban đầu để có thể rollback.
+
+`numeric_limits<int>::max()` giúp kiểm tra tràn số trước khi cộng điểm.
+
+Hai vòng lặp lấy ID Invoice và Ticket hiện có. `IdGenerator::generateNextId()` cấp mã mới theo quy tắc ID hiện tại.
+
+Mỗi Ticket ID mới được thêm vào `ticketIds` để các lần sinh tiếp theo không bị trùng.
+
+`createdAt` ghi nhận thời điểm lập hóa đơn. Thời gian suất được kiểm tra lại trước khi tạo đối tượng.
+
+`addedTicketIds.reserve(items.size())` chuẩn bị dung lượng vector để giảm khả năng cấp phát lại khi thêm ID.
+
+`invoiceAdded` theo dõi Invoice đã được Repository nhận sở hữu hay chưa.
+
+`ticketAddFailed` theo dõi trường hợp thêm Ticket trả `false`.
+
+Invoice được cấp phát bằng `new`, sau đó truyền cho `invoiceRepo.add()`.
+
+Nếu `add()` trả `false`, caller giải phóng Invoice bằng `delete`.
+
+Khi thêm Ticket, các giá trị `basePrice`, `discountAmount`, `paidAmount` và `pointsEarned` được lấy trực tiếp từ `details`.
+
+Như vậy, không cần gọi PricingService lần thứ hai trong `createBooking()`.
+
+Nếu thêm Ticket thất bại, các đối tượng đã thêm trước đó được rollback.
+
+Nếu thêm tất cả Ticket thành công, Member được cộng tổng điểm.
+
+Sau khi cập nhật RAM, `saveBookingData()` lưu các file liên quan.
+
+`invoiceId` chỉ được gán sau khi tất cả lần lưu thành công.
+
+**Giới hạn cần review trước khi chốt**
+
+Cần xác minh đường exception của `ticketRepo.add()` và thao tác ghi nhận ID. Nếu Repository có thể nhận quyền sở hữu Ticket rồi ném exception, Service không được `delete` con trỏ đó. Hợp đồng hiện tại cần được kiểm thử ở nhánh lỗi này.
+
+Ngoài ra, `storageFailed` mới bảo vệ lỗi lưu hoặc rollback đã phát hiện, chưa bảo đảm an toàn tuyệt đối trước mọi lỗi cấp phát bộ nhớ.
+
+### 5.9. cancelTicket()
+
+**Tổng quan**
+
+Hủy một Ticket đã bán, ghi nhận hoàn tiền và thu hồi điểm.
+
+Tham số:
+
+- `ticketId`: mã vé.
+- `reason`: lý do hủy.
+- `refundConfirmed`: xác nhận hoàn tiền.
+
+Trả `true` khi xử lý và lưu thành công.
+
+**Luồng hoạt động chi tiết**
+
+```text
+requirePermission(TICKET_CANCEL)
+        |
+        v
+Kiem tra storageFailed
+        |
+        v
+Kiem tra Repository loaded
+        |
+        v
+Kiem tra refundConfirmed va reason
+        |
+        v
+Tim Ticket
+        |
+        v
+Kiem tra SOLD
+        |
+        v
+Kiem tra Invoice, Showtime, Seat
+        |
+        v
+Kiem tra lien ket Ticket - Invoice
+        |
+        v
+Kiem tra thoi gian huy
+        |
+        v
+Kiem tra Member va diem
+        |
+        v
+Tao Ticket tam CANCELLED
+        |
+        v
+ticketRepo.update()
+        |
+        +-- false --> return false
+        |
+        v
+Tru diem Member
+        |
+        v
+saveBookingData()
+        |
+        v
+return true
+```
+
+**Giải thích chi tiết từng đoạn code**
+
+`requirePermission("TICKET_CANCEL")` thay thế `requireAdmin()` trong code cũ.
+
+Việc cấp quyền phụ thuộc bảng RBAC đang nạp, không phụ thuộc điều kiện role viết cứng trong Service.
+
+`storageFailed` được kiểm tra trước khi thao tác dữ liệu.
+
+Service kiểm tra trạng thái loaded của các Repository cần thiết.
+
+`Validator::isValidText(reason)` kiểm tra lý do hủy.
+
+Ticket phải tồn tại và có trạng thái `SOLD`.
+
+Service lấy Invoice, Showtime và Seat đã liên kết từ Ticket.
+
+Các phép đối chiếu `findById()` xác nhận đối tượng liên kết tương ứng với ID đang lưu.
+
+Vòng lặp qua `invoice->getTicketAt(i)` kiểm tra Ticket thực sự nằm trong danh sách vé của Invoice.
+
+`cancelledAt` là thời điểm hủy.
+
+Thời điểm này phải trước giờ bắt đầu suất và không được trước thời điểm lập hóa đơn.
+
+Nếu Invoice có thành viên, Service kiểm tra Member tồn tại, liên kết đúng và có đủ điểm để thu hồi.
+
+Đối tượng `Ticket cancelled` là bản dữ liệu tạm dùng cho `ticketRepo.update()`.
+
+Các thuộc tính gốc của Ticket được giữ nguyên; chỉ thay đổi trạng thái và thông tin hủy.
+
+`refundAmount` bằng `paidAmount`.
+
+`ticketRepo.update()` kiểm tra chuyển trạng thái `SOLD` sang `CANCELLED`, giữ nguyên dữ liệu bán ban đầu và cập nhật Ticket thực trong Repository.
+
+Sau đó, nếu có Member, Service trừ `pointsEarned`.
+
+Cuối cùng, `saveBookingData(false, member != nullptr)` lưu Ticket và Member.
+
+**Giới hạn:** Sau khi `update()` thành công, nếu việc trừ điểm hoặc lưu TXT thất bại, Service chưa có cơ chế đảo trạng thái Ticket về `SOLD`. `storageFailed` chỉ giúp ngăn giao dịch tiếp theo; không thay thế transaction.
+
+## 6. Nội dung thay đổi và điểm cần chốt
+
+### 6.1. So sánh với code cũ
+
+| Nội dung | Code cũ | Refactor đề xuất |
+|---|---|---|
+| Dependency | Concrete Repository | IRepository<T> |
+| Kiểm tra ghế bán | TicketRepository::isSeatSold | Helper isSeatSold |
+| Tìm ghế | findById(roomId, seatId) | findById(roomId + "\|" + seatId) |
+| Phân quyền xem ghế | Chưa kiểm tra | TICKET_SELL |
+| Phân quyền tính tiền | PricingService kiểm tra giá | Thêm TICKET_SELL |
+| Phân quyền hủy | requireAdmin + TICKET_CANCEL | Chỉ TICKET_CANCEL |
+| Tính giá khi bán | Tính một phần hai lần | Helper tính một lần |
+| Rollback | rollbackPending | removeById |
+| Hủy Ticket | markCancelled trực tiếp | ticketRepo.update |
+| Lưu TXT | Viết trong từng hàm | saveBookingData |
+| storageFailed | Có | Giữ nguyên |
+
+### 6.2. Những phần giữ nguyên
+
+- Bốn hàm public.
+- BookingItem và BookingSummary.
+- Quy tắc bán vé và hủy vé.
+- Cách sinh ID từ dữ liệu đang nạp.
+- Một Invoice có nhiều Ticket.
+- Tính giá thông qua PricingService.
+- Cộng và thu hồi điểm thành viên.
+- Lưu TXT ngay sau mỗi giao dịch.
+- Không bổ sung transaction manager.
+
+### 6.3. Những điểm phải review trước khi chốt
+
+**1. Quyền sở hữu con trỏ khi add() ném exception**
+
+Cần xác nhận chắc chắn Repository chưa nhận quyền sở hữu khi ném exception. Đặc biệt phải kiểm tra các trường hợp lỗi phát sinh sau khi đối tượng đã được đưa vào cấu trúc dữ liệu.
+
+**2. Rollback khi thêm Ticket thất bại**
+
+Cần kiểm thử `removeById()` trên Ticket vừa thêm, bao gồm việc gỡ liên kết với Invoice, Showtime và Seat.
+
+**3. Rollback Invoice**
+
+Invoice chỉ được xóa sau khi toàn bộ Ticket vừa thêm đã được xóa.
+
+**4. Lỗi khi lưu nhiều TXT**
+
+Các file có thể bị ghi một phần. Không được báo giao dịch thành công hoặc tự nhận dữ liệu đã được phục hồi.
+
+**5. Hủy vé và thu hồi điểm**
+
+Cần kiểm thử khi `TicketRepository::update()` đã thành công nhưng thao tác tiếp theo thất bại.
+
+**6. Tương thích GUI**
+
+`getAvailableSeats()` đổi từ `vector<Seat*>` sang `vector<const Seat*>`. GUI đang sử dụng kiểu cũ phải được kiểm tra trước khi chốt API.
+
+**7. Trường hợp giá và điểm**
+
+Phải đối chiếu giá từng vé, tổng tiền và điểm khi ghi TXT rồi load lại. Không được để giá Ticket và tổng Invoice khác nhau ngoài sai số được chấp nhận.
+
+**8. Đối chiếu API và kiểm thử thực tế**
+
+Mã nguồn đề xuất chưa được biên dịch. Các giả định về exception safety, liên kết và khả năng rollback chưa được xác nhận bằng test.
+
+## 7. Kiểm thử
+
+File dự kiến: `tests/test_booking_service.cpp`.
+
+### 7.1. Phân quyền
+
+- [ ] Chưa đăng nhập.
+- [ ] Không có TICKET_SELL.
+- [ ] Có TICKET_SELL.
+- [ ] Có TICKET_SELL nhưng thiếu PRICING_VIEW.
+- [ ] Không có TICKET_CANCEL.
+- [ ] Có TICKET_CANCEL.
+- [ ] Không dùng role cứng để cấp quyền.
+
+### 7.2. Ghế và suất chiếu
+
+- [ ] Showtime không tồn tại.
+- [ ] Showtime CANCELLED.
+- [ ] Showtime đã bắt đầu.
+- [ ] Room không hoạt động.
+- [ ] Ghế không tồn tại.
+- [ ] Ghế không thuộc phòng.
+- [ ] Ghế đã có Ticket SOLD.
+- [ ] Ghế có Ticket CANCELLED.
+- [ ] Chọn trùng ghế.
+- [ ] Ghế STANDARD, VIP, COUPLE.
+
+### 7.3. Tính giá
+
+- [ ] REGULAR không thành viên.
+- [ ] STUDENT không thành viên.
+- [ ] REGULAR có thành viên.
+- [ ] STUDENT có thành viên.
+- [ ] Áp dụng giảm giá cao nhất.
+- [ ] Không cộng dồn giảm giá.
+- [ ] Tính điểm theo từng vé.
+- [ ] Tổng tiền nhiều vé.
+- [ ] Giá trị không hợp lệ.
+- [ ] Giới hạn tràn điểm.
+
+### 7.4. Tạo Booking
+
+- [ ] Chưa xác nhận độ tuổi.
+- [ ] Chưa xác nhận thanh toán.
+- [ ] Bán một vé.
+- [ ] Bán nhiều vé.
+- [ ] Bán có thành viên.
+- [ ] Bán không có thành viên.
+- [ ] Sinh Invoice ID.
+- [ ] Sinh Ticket ID không trùng.
+- [ ] Liên kết Invoice–Ticket.
+- [ ] Liên kết Invoice–Member.
+- [ ] Cộng điểm chính xác.
+- [ ] Lưu TXT và load lại.
+- [ ] Lỗi thêm Invoice.
+- [ ] Lỗi thêm Ticket đầu tiên.
+- [ ] Lỗi thêm Ticket sau khi đã thêm vé khác.
+- [ ] Rollback thành công.
+- [ ] Rollback thất bại.
+- [ ] Lỗi save Invoice.
+- [ ] Lỗi save Ticket.
+- [ ] Lỗi save Member.
+
+### 7.5. Hủy vé
+
+- [ ] Hủy Ticket SOLD hợp lệ.
+- [ ] Hủy Ticket CANCELLED.
+- [ ] Hủy sau giờ bắt đầu.
+- [ ] Lý do không hợp lệ.
+- [ ] Chưa xác nhận hoàn tiền.
+- [ ] Ticket thiếu Invoice/Showtime/Seat.
+- [ ] Member không tồn tại.
+- [ ] Member không đủ điểm.
+- [ ] Hoàn toàn bộ paidAmount.
+- [ ] Thu hồi đúng pointsEarned.
+- [ ] Không thay đổi Invoice.totalAmount.
+- [ ] Ghế được bán lại sau khi hủy.
+- [ ] Lỗi TicketRepository::update.
+- [ ] Lỗi save Ticket.
+- [ ] Lỗi save Member.
+- [ ] Load lại dữ liệu sau khi hủy.
+
+### 7.6. Hồi quy
+
+- [ ] Không làm hỏng TicketRepository.
+- [ ] Không làm hỏng InvoiceRepository.
+- [ ] Không làm hỏng MemberRepository.
+- [ ] Không làm hỏng PricingService.
+- [ ] Không làm hỏng InvoiceService.
+- [ ] Kiểm tra tích hợp GUI với API mới.
+
+**Kết quả kiểm thử:** Chưa chạy.
+
+Không ghi PASS/FAIL hoặc exit code trước khi biên dịch và thực thi.
+
+## 8. Bàn giao
+
+- [x] Đọc BookingService.h/.cpp cũ.
+- [x] Đối chiếu IRepository và Repository liên quan.
+- [x] Đối chiếu AGENTS.md.
+- [x] Đối chiếu validation_rules.md.
+- [x] Đối chiếu business_rules.md.
+- [x] Xác định phạm vi refactor.
+- [x] Viết mã nguồn `.h/.cpp` đề xuất.
+- [x] Viết phần giải thích hàm.
+- [ ] Giải quyết các giới hạn exception safety và rollback.
+- [ ] Rà soát tương thích API với GUI.
+- [ ] CHỐT MARKDOWN.
+- [ ] Triển khai BookingService.h.
+- [ ] Triển khai BookingService.cpp.
+- [ ] Biên dịch.
+- [ ] Chạy test.
+- [ ] Đối chiếu code với Markdown 100%.
+- [ ] Cập nhật tài liệu tiến độ.
+
+**Kết luận:** BookingService đã có bản thiết kế refactor dựa trên code cũ. Chưa chốt, chưa triển khai và chưa hoàn thành kiểm thử.
