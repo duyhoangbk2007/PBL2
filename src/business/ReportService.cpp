@@ -1,18 +1,17 @@
 #include "ReportService.h"
 #include "../utils/DateTime.h"
 #include "../utils/Validator.h"
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 using namespace std;
 
-
-ReportService::ReportService(InvoiceRepository& invoiceRepo,
-                             TicketRepository& ticketRepo,
-                             MovieRepository& movieRepo,
-                             ShowtimeRepository& showtimeRepo,
+ReportService::ReportService(IRepository<Invoice>& invoiceRepo,
+                             IRepository<Ticket>& ticketRepo,
+                             IRepository<Movie>& movieRepo,
+                             IRepository<Showtime>& showtimeRepo,
                              AuthService& authService)
     : invoiceRepo(invoiceRepo),
       ticketRepo(ticketRepo),
@@ -22,13 +21,8 @@ ReportService::ReportService(InvoiceRepository& invoiceRepo,
 {
 }
 
-void ReportService::requireReportAccess() const
-{
-    authService.requireAdmin();
-    authService.requirePermission("REPORT_VIEW");
-}
-
-void ReportService::validateRange(const string& from, const string& to) const
+void ReportService::validateRange(const string& from,
+                                  const string& to) const
 {
     if (!Validator::isValidDateTime(from) ||
         !Validator::isValidDateTime(to) ||
@@ -38,44 +32,35 @@ void ReportService::validateRange(const string& from, const string& to) const
     }
 }
 
-void ReportService::validateInvoice(const Invoice* invoice) const
+void ReportService::requireLoadedData(bool requireMovie)
 {
-    if (invoice == nullptr ||
-        !Validator::isValidDateTime(invoice->getCreatedAt()) ||
-        !isfinite(invoice->getTotalAmount()) ||
-        invoice->getTotalAmount() < 0)
+    if (!invoiceRepo.isLoaded() || !ticketRepo.isLoaded() ||
+        !showtimeRepo.isLoaded())
     {
-        throw runtime_error("Du lieu hoa don bao cao khong hop le");
+        throw runtime_error("Chua nap du lieu hoa don, ve hoac suat chieu");
+    }
+    if (requireMovie && !movieRepo.isLoaded())
+    {
+        throw runtime_error("Chua nap du lieu phim");
     }
 }
 
-// trả về invoice tương ứng với Ticket
-Invoice* ReportService::requireInvoiceForTicket(Ticket* ticket)
+void ReportService::validateTicket(const Ticket* ticket)
 {
-    // kiểm tra ticket và số tiền
     if (ticket == nullptr ||
-        !isfinite(ticket->getPaidAmount()) ||
-        ticket->getPaidAmount() < 0 ||
-        !isfinite(ticket->getRefundAmount()) ||
-        ticket->getRefundAmount() < 0)
+        !isfinite(ticket->getPaidAmount()) || ticket->getPaidAmount() < 0 ||
+        !isfinite(ticket->getRefundAmount()) || ticket->getRefundAmount() < 0)
     {
         throw runtime_error("Du lieu ve bao cao khong hop le");
     }
-
-    Invoice* invoice = invoiceRepo.findById(ticket->getInvoiceId());
-    Showtime* showtime = showtimeRepo.findById(ticket->getShowtimeId());
-    // kiểm tra liên kết
+    const Invoice* invoice = invoiceRepo.findById(ticket->getInvoiceId());
+    const Showtime* showtime = showtimeRepo.findById(ticket->getShowtimeId());
     if (invoice == nullptr || showtime == nullptr ||
-        ticket->getInvoice() != invoice ||
-        ticket->getShowtime() != showtime ||
+        ticket->getInvoice() != invoice || ticket->getShowtime() != showtime ||
         invoice->getShowtimeId() != ticket->getShowtimeId())
     {
         throw runtime_error("Lien ket ve, hoa don hoac suat chieu khong hop le");
     }
-
-    validateInvoice(invoice);
-
-    // Kiểm tra vé đang SOLD
     if (ticket->getStatus() == TicketStatus::SOLD)
     {
         if (ticket->getRefundAmount() != 0 ||
@@ -102,74 +87,124 @@ Invoice* ReportService::requireInvoiceForTicket(Ticket* ticket)
     {
         throw runtime_error("Trang thai ve khong hop le");
     }
-
-    return invoice;
 }
 
-// tính tổng doanh thu của 1 phim trong 1 khoảng tgian
-double ReportService::calculateMovieRevenue(const string& movieId, const string& from, const string& to, bool& hasSoldTicket)
+void ReportService::validateReportData(bool requireMovie)
+{
+    for (int i = 0; i < invoiceRepo.count(); i++)
+    {
+        Invoice* invoice = invoiceRepo.getAt(i);
+        if (invoice == nullptr ||
+            !Validator::isValidDateTime(invoice->getCreatedAt()) ||
+            !isfinite(invoice->getTotalAmount()) || invoice->getTotalAmount() < 0)
+        {
+            throw runtime_error("Du lieu hoa don bao cao khong hop le");
+        }
+        if (invoice->getTicketCount() <= 0)
+        {
+            throw runtime_error("So luong ve hoa don khong hop le");
+        }
+        double totalPaid = 0;
+        for (int j = 0; j < invoice->getTicketCount(); j++)
+        {
+            const Ticket* ticket = invoice->getTicketAt(j);
+            if (ticket == nullptr ||
+                ticketRepo.findById(ticket->getTicketId()) != ticket ||
+                ticket->getInvoiceId() != invoice->getInvoiceId() ||
+                ticket->getInvoice() != invoice)
+            {
+                throw runtime_error("Lien ket ve trong hoa don khong hop le");
+            }
+            if (!isfinite(ticket->getPaidAmount()) || ticket->getPaidAmount() < 0)
+            {
+                throw runtime_error("Du lieu ve bao cao khong hop le");
+            }
+            totalPaid += ticket->getPaidAmount();
+        }
+        if (!isfinite(totalPaid) ||
+            fabs(totalPaid - invoice->getTotalAmount()) > 0.00001)
+        {
+            throw runtime_error("Tong tien hoa don khong khop voi cac ve");
+        }
+    }
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* ticket = ticketRepo.getAt(i);
+        validateTicket(ticket);
+        Invoice* invoice = ticket->getInvoice();
+        int linkedCount = 0;
+        for (int j = 0; j < invoice->getTicketCount(); j++)
+        {
+            if (invoice->getTicketAt(j) == ticket)
+            {
+                linkedCount++;
+            }
+        }
+        if (linkedCount != 1)
+        {
+            throw runtime_error("Lien ket ve trong hoa don khong hop le");
+        }
+        if (requireMovie)
+        {
+            const Showtime* showtime = ticket->getShowtime();
+            const Movie* movie = movieRepo.findById(showtime->getMovieId());
+            if (movie == nullptr || showtime->getMovie() != movie)
+            {
+                throw runtime_error("Suat chieu khong lien ket phim hop le");
+            }
+        }
+    }
+}
+
+double ReportService::calculateMovieRevenue(const string& movieId,
+                                            const string& from,
+                                            const string& to,
+                                            bool& hasSoldTicket)
 {
     hasSoldTicket = false;
     double revenue = 0;
-
     for (int i = 0; i < ticketRepo.count(); i++)
     {
-        Ticket* ticket = ticketRepo.getAt(i);
-        Invoice* invoice = requireInvoiceForTicket(ticket);
-
+        const Ticket* ticket = ticketRepo.getAt(i);
+        const Invoice* invoice = ticket->getInvoice();
         const Showtime* showtime = ticket->getShowtime();
-        Movie* movie = movieRepo.findById(showtime->getMovieId());
-
-        if (movie == nullptr || showtime->getMovie() != movie)
-        {
-            throw runtime_error("Suat chieu khong lien ket phim hop le");
-        }
-
         if (ticket->getStatus() != TicketStatus::SOLD ||
             showtime->getMovieId() != movieId ||
-            invoice->getCreatedAt() < from ||
-            invoice->getCreatedAt() >= to)
+            invoice->getCreatedAt() < from || invoice->getCreatedAt() >= to)
         {
             continue;
         }
-
         hasSoldTicket = true;
         revenue += ticket->getPaidAmount();
-
         if (!isfinite(revenue))
         {
             throw runtime_error("Doanh thu phim khong hop le");
         }
     }
-
     return revenue;
 }
 
-// pair cho phép lưu 2 giá trị trong 1 đối tượng
-bool ReportService::compareMovieRevenue(const pair<Movie*, double>& movieA,
-                                        const pair<Movie*, double>& movieB)
+bool compareMovieRevenue(const pair<const Movie*, double>& first,
+                         const pair<const Movie*, double>& second)
 {
-    if (movieA.second != movieB.second)
+    if (first.second != second.second)
     {
-        return movieA.second > movieB.second;
+        return first.second > second.second;
     }
-    return movieA.first->getMovieId() < movieB.first->getMovieId();
+    return first.first->getMovieId() < second.first->getMovieId();
 }
 
-// tính tổng tiền bán vé trong 1 khoảng thời gian
-double ReportService::getTotalSales(const string& from, const string& to)
+double ReportService::getTotalSales(const string& from,
+                                    const string& to)
 {
-    requireReportAccess();
+    authService.requirePermission("REPORT_VIEW");
     validateRange(from, to);
-    if (!invoiceRepo.isLoaded())
-    {
-        throw runtime_error("Chua nap du lieu hoa don");
-    }
+    requireLoadedData(false);
+    validateReportData(false);
     double total = 0;
     for (int i = 0; i < invoiceRepo.count(); i++)
     {
-        Invoice* invoice = invoiceRepo.getAt(i);
-        validateInvoice(invoice);
+        const Invoice* invoice = invoiceRepo.getAt(i);
         if (invoice->getCreatedAt() >= from && invoice->getCreatedAt() < to)
         {
             total += invoice->getTotalAmount();
@@ -185,21 +220,16 @@ double ReportService::getTotalSales(const string& from, const string& to)
 double ReportService::getTotalRefund(const string& from,
                                      const string& to)
 {
-    requireReportAccess();
+    authService.requirePermission("REPORT_VIEW");
     validateRange(from, to);
-    if (!invoiceRepo.isLoaded() || !ticketRepo.isLoaded() ||
-        !showtimeRepo.isLoaded())
-    {
-        throw runtime_error("Chua nap du lieu hoa don, ve hoac suat chieu");
-    }
+    requireLoadedData(false);
+    validateReportData(false);
     double totalRefund = 0;
     for (int i = 0; i < ticketRepo.count(); i++)
     {
-        Ticket* ticket = ticketRepo.getAt(i);
-        requireInvoiceForTicket(ticket);
+        const Ticket* ticket = ticketRepo.getAt(i);
         if (ticket->getStatus() != TicketStatus::CANCELLED ||
-            ticket->getCancelledAt() < from ||
-            ticket->getCancelledAt() >= to)
+            ticket->getCancelledAt() < from || ticket->getCancelledAt() >= to)
         {
             continue;
         }
@@ -212,7 +242,8 @@ double ReportService::getTotalRefund(const string& from,
     return totalRefund;
 }
 
-double ReportService::getActualRevenue(const string& from, const string& to)
+double ReportService::getActualRevenue(const string& from,
+                                       const string& to)
 {
     double sales = getTotalSales(from, to);
     double refund = getTotalRefund(from, to);
@@ -227,20 +258,16 @@ double ReportService::getActualRevenue(const string& from, const string& to)
 int ReportService::getSoldTicketCount(const string& from,
                                       const string& to)
 {
-    requireReportAccess();
+    authService.requirePermission("REPORT_VIEW");
     validateRange(from, to);
-    if (!invoiceRepo.isLoaded() || !ticketRepo.isLoaded() ||
-        !showtimeRepo.isLoaded())
-    {
-        throw runtime_error("Chua nap du lieu hoa don, ve hoac suat chieu");
-    }
+    requireLoadedData(false);
+    validateReportData(false);
     int soldCount = 0;
     for (int i = 0; i < ticketRepo.count(); i++)
     {
-        Ticket* ticket = ticketRepo.getAt(i);
-        Invoice* invoice = requireInvoiceForTicket(ticket);
-        if (invoice->getCreatedAt() < from ||
-            invoice->getCreatedAt() >= to)
+        const Ticket* ticket = ticketRepo.getAt(i);
+        const Invoice* invoice = ticket->getInvoice();
+        if (invoice->getCreatedAt() < from || invoice->getCreatedAt() >= to)
         {
             continue;
         }
@@ -256,21 +283,16 @@ int ReportService::getSoldTicketCount(const string& from,
 int ReportService::getCancelledTicketCount(const string& from,
                                            const string& to)
 {
-    requireReportAccess();
+    authService.requirePermission("REPORT_VIEW");
     validateRange(from, to);
-    if (!invoiceRepo.isLoaded() || !ticketRepo.isLoaded() ||
-        !showtimeRepo.isLoaded())
-    {
-        throw runtime_error("Chua nap du lieu hoa don, ve hoac suat chieu");
-    }
+    requireLoadedData(false);
+    validateReportData(false);
     int cancelledCount = 0;
     for (int i = 0; i < ticketRepo.count(); i++)
     {
-        Ticket* ticket = ticketRepo.getAt(i);
-        requireInvoiceForTicket(ticket);
+        const Ticket* ticket = ticketRepo.getAt(i);
         if (ticket->getStatus() != TicketStatus::CANCELLED ||
-            ticket->getCancelledAt() < from ||
-            ticket->getCancelledAt() >= to)
+            ticket->getCancelledAt() < from || ticket->getCancelledAt() >= to)
         {
             continue;
         }
@@ -280,7 +302,6 @@ int ReportService::getCancelledTicketCount(const string& from,
         }
         cancelledCount++;
     }
-
     return cancelledCount;
 }
 
@@ -288,13 +309,10 @@ double ReportService::getMovieRevenue(const string& movieId,
                                       const string& from,
                                       const string& to)
 {
-    requireReportAccess();
+    authService.requirePermission("REPORT_VIEW");
     validateRange(from, to);
-    if (!invoiceRepo.isLoaded() || !ticketRepo.isLoaded() ||
-        !showtimeRepo.isLoaded() || !movieRepo.isLoaded())
-    {
-        throw runtime_error("Chua nap du lieu bao cao phim");
-    }
+    requireLoadedData(true);
+    validateReportData(true);
     if (movieRepo.findById(movieId) == nullptr)
     {
         throw invalid_argument("Khong tim thay phim: " + movieId);
@@ -303,36 +321,36 @@ double ReportService::getMovieRevenue(const string& movieId,
     return calculateMovieRevenue(movieId, from, to, hasSoldTicket);
 }
 
-vector<Movie*> ReportService::getTopMovies(const string& from, const string& to, int limit)
+vector<const Movie*> ReportService::getTopMovies(const string& from,
+                                                const string& to,
+                                                int limit)
 {
-    requireReportAccess();
+    authService.requirePermission("REPORT_VIEW");
     validateRange(from, to);
     if (limit <= 0)
     {
         throw invalid_argument("Gioi han top phim phai duong");
     }
-    if (!invoiceRepo.isLoaded() || !ticketRepo.isLoaded() ||
-        !showtimeRepo.isLoaded() || !movieRepo.isLoaded())
-    {
-        throw runtime_error("Chua nap du lieu bao cao phim");
-    }
-    vector<pair<Movie*, double>> ranking;
+    requireLoadedData(true);
+    validateReportData(true);
+    vector<pair<const Movie*, double>> ranking;
     for (int i = 0; i < movieRepo.count(); i++)
     {
-        Movie* movie = movieRepo.getAt(i);
+        const Movie* movie = movieRepo.getAt(i);
         if (movie == nullptr)
         {
             throw runtime_error("Du lieu phim khong hop le");
         }
         bool hasSoldTicket = false;
-        double revenue = calculateMovieRevenue(movie->getMovieId(), from, to, hasSoldTicket);
+        double revenue = calculateMovieRevenue(movie->getMovieId(), from, to,
+                                               hasSoldTicket);
         if (hasSoldTicket)
         {
-            ranking.push_back(make_pair(movie, revenue));
+            ranking.push_back({movie, revenue});
         }
     }
     sort(ranking.begin(), ranking.end(), compareMovieRevenue);
-    vector<Movie*> result;
+    vector<const Movie*> result;
     for (int i = 0; i < static_cast<int>(ranking.size()) && i < limit; i++)
     {
         result.push_back(ranking[i].first);
