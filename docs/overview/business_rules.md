@@ -88,7 +88,7 @@ Chưa đăng nhập hoặc tài khoản đã bị vô hiệu hóa thì từ ch�
 - Điểm mỗi vé = phần nguyên `thực trả / 10000` nếu có thành viên, ngược lại bằng 0. Điểm hóa đơn là tổng điểm từng vé.
 - `PricingService` tính tiền giảm, tiền trả và điểm; `BookingService` hiện dùng các kết quả này để tạo vé, lưu snapshot giá/điểm, cộng điểm khi bán và thu hồi đúng điểm vé khi hủy. Lưu nhiều TXT vẫn không phải transaction đa file.
 - Thành viên có mã, họ tên, số điện thoại duy nhất và điểm không âm; khởi tạo 0 điểm. Không chỉnh điểm trực tiếp.
-- Chỉ báo cộng điểm thành công khi các lần ghi liên quan đã thành công. Không xóa thành viên đã có hóa đơn.
+- `BookingService` chỉ báo cộng điểm thành công sau khi thêm đủ Invoice và Ticket trong RAM; việc ghi TXT do tầng ứng dụng thực hiện khi thoát. Không xóa thành viên đã có hóa đơn.
 - Lưu giá gốc, tiền giảm, thực trả và điểm trên vé tại thời điểm bán; đổi cấu hình không làm thay đổi lịch sử.
 - Bản PBL2 chưa có đổi điểm nên số điểm luôn đủ để thu hồi khi dữ liệu hợp lệ. Nếu bổ sung đổi điểm sau này, phải thiết kế sổ giao dịch điểm hoặc quy tắc số dư điều chỉnh trước khi giữ cơ chế chặn hủy do thiếu điểm.
 
@@ -99,8 +99,8 @@ Chưa đăng nhập hoặc tài khoản đã bị vô hiệu hóa thì từ ch�
 3. Mỗi lần chọn ghế đẩy mã ghế vào stack. Undo bỏ ghế chọn gần nhất. Bản đầu chỉ hỗ trợ bỏ lựa chọn theo thứ tự undo; đổi suất hoặc bỏ giao dịch xóa danh sách và stack.
 4. Chọn loại vé từng ghế, gắn tối đa một thành viên và xem lại giá.
 5. Xác nhận thu tiền tại quầy; service kiểm tra lại quyền, giờ chiếu, ghế, thành viên và việc xác nhận độ tuổi.
-6. Tạo một hóa đơn không rỗng với các vé cùng suất; ghi hóa đơn, vé và điểm vào các file TXT liên quan. ID hiện được cấp từ các mã đang nạp, không ghi bộ đếm riêng.
-7. Kiểm tra từng lần ghi; chỉ thông báo thành công sau khi tất cả lần ghi thành công. Nếu có lỗi, báo rõ file bị lỗi và dữ liệu có thể không nhất quán để người dùng xử lý.
+6. Tạo một hóa đơn không rỗng với các vé cùng suất trong RAM; cập nhật điểm trong RAM. ID hiện được cấp từ các mã đang nạp, không ghi bộ đếm riêng.
+7. Nếu thêm Ticket thất bại, rollback Ticket đã thêm và Invoice trong RAM. `BookingService` không tự ghi TXT; tầng ứng dụng chịu trách nhiệm lưu các Repository khi thoát và báo lỗi lưu nếu có.
 
 Ghế đang chọn chỉ nằm trong bộ nhớ. Bỏ giao dịch trước thanh toán không lưu vé/hóa đơn/điểm. Không tích hợp cổng thanh toán; xác nhận thu/hoàn tiền là thao tác tại quầy.
 
@@ -108,12 +108,12 @@ Ghế đang chọn chỉ nằm trong bộ nhớ. Bỏ giao dịch trước thanh
 
 - Chỉ tài khoản có `TICKET_CANCEL`, chỉ vé SOLD, trước giờ bắt đầu suất. Bảng quyền hiện chỉ cấp mã này cho `ADMIN`; role không phải điều kiện cấp quyền viết cứng.
 - Cho phép hủy từng vé trong hóa đơn. Hoàn toàn bộ giá thực trả; lưu thời điểm, người hủy, lý do và tiền hoàn.
-- Chuyển vé sang CANCELLED, trả ghế cho suất đó và thu hồi đúng điểm đã cộng; kiểm tra từng lần ghi liên quan và báo lỗi nếu lưu chưa hoàn tất.
+- Chuyển vé sang CANCELLED, trả ghế cho suất đó và thu hồi đúng điểm đã cộng trong RAM; tầng ứng dụng lưu TXT khi thoát.
 - Không xóa vé, không đổi tổng tiền ban đầu của hóa đơn, không hủy lần hai.
 - Trạng thái hóa đơn không lưu lặp mà suy ra bằng một hàm nghiệp vụ dùng chung: ACTIVE nếu mọi vé còn SOLD, PARTIALLY_CANCELLED nếu có cả SOLD và CANCELLED, CANCELLED nếu mọi vé đã hủy. Tiền còn lại = tổng tiền ban đầu − tổng tiền hoàn.
 - Giữ pointsEarned ban đầu trên vé để đối chiếu dù đã thu hồi điểm. Nếu điểm thành viên không đủ thu hồi, chặn và báo dữ liệu không nhất quán, không ép về 0.
 
-**Hiện trạng chưa đạt Permission-only:** `BookingService::cancelTicket()` còn gọi `requireAdmin()` trước `requirePermission("TICKET_CANCEL")`; `TicketRepository` chỉ kiểm tra `cancelledBy` có **định dạng** ID `USR`, không tự cấp quyền hoặc tra User người hủy. Nhóm cần xác nhận việc thay gate role cứng bằng Permission có giữ đúng ý nghĩa nghiệp vụ khi bảng quyền được chỉnh về sau.
+**Hiện trạng:** `BookingService::cancelTicket()` dùng `requirePermission("TICKET_CANCEL")`, không kiểm tra role cứng. `TicketRepository` chỉ kiểm tra `cancelledBy` có **định dạng** ID `USR`; quyền do Service kiểm tra.
 
 ## 6. Lịch sử và báo cáo
 

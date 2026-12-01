@@ -45,7 +45,7 @@ Không đánh dấu hoàn thành một module nếu chưa có kết quả kiểm
 |---|---|---|
 | 01 | Chuẩn hóa tài liệu và thiết kế kiến trúc refactor | Đang thực hiện |
 | 02 | Xây dựng `IRepository<T>` và chuẩn hóa tầng Data Access | Đang thực hiện: IRepository, Repository, MovieRepository, RoomRepository, SeatRepository, UserRepository, MemberRepository và ShowtimeRepository hoàn thành trong phạm vi đã ghi nhận; các Repository khác chưa xác nhận |
-| 03 | Refactor các Business Service theo DIP và Permission-only | Đang thực hiện: 10/11 Service đã hoàn thành trong phạm vi kiểm thử (Movie, Room, Auth, Staff, Member, Pricing, Seat, Showtime, Invoice, Report); BookingService vẫn DRAFT, chưa triển khai |
+| 03 | Refactor các Business Service theo DIP và Permission-only | 11/11 Service đã hoàn thành trong phạm vi kiểm thử; BookingService Simple đã tích hợp và kiểm thử ngày 01/12/2026 |
 | 04 | Hoàn thiện các nghiệp vụ Backend còn thiếu | Chưa bắt đầu |
 | 05 | Đồng bộ Business – UI Contract và tích hợp giao diện Qt | Chưa xác minh |
 | 06 | Hoàn thiện giao diện và các luồng sử dụng | Chưa xác minh |
@@ -141,6 +141,8 @@ Trạng thái có thể sử dụng:
 **Kết quả InvoiceService đã xác minh (29/11/2026):** Biên dịch C++17 và chạy riêng `tests/test_invoice_service.cpp` **34/34 PASS**; hồi quy cả chín Service **394 PASS, 0 FAIL**, tất cả exit code 0. Mã nguồn khớp Markdown 100%, hoàn thành InvoiceService trong phạm vi đã kiểm thử. Chưa tích hợp InvoiceRepository/TicketRepository thực, chưa tạo được liên kết sai mã suất qua API Model và chưa kiểm tra chính xác tại hai ngưỡng sai số.
 
 **Kết quả ReportService đã xác minh (30/11/2026):** Biên dịch C++17 và chạy riêng `tests/test_report_service.cpp` **46/46 PASS**; hồi quy chín Service trước đó **394/394 PASS**; tổng mười Service **440 PASS, 0 FAIL**, tất cả exit code 0. Hoàn thành trong phạm vi đã kiểm thử. Chưa tích hợp với Invoice/Ticket/Showtime/Movie Repository thật, chưa tạo liên kết Ticket trùng qua API Model; fake Repository chứa trùng con trỏ Ticket nằm ngoài giả định ID duy nhất của Repository thực. Chưa kiểm chứng tràn `double`, tràn `int` hoặc chính xác tại hai ngưỡng sai số. BookingService vẫn DRAFT, chưa triển khai.
+
+**Cập nhật BookingService Simple (01/12/2026):** Tích hợp đúng hai file mã nguồn từ commit `6bc15d2` của nhánh Hoàng; [BookingService_Simple.md](../src(docs)/business/BookingService_Simple.md) là tài liệu chính thức, bản [BookingService.md](../src(docs)/business/BookingService.md) giữ để tham chiếu. Biên dịch C++17; BookingService **33 PASS, 0 FAIL, TOTAL 33, exit code 0**; hồi quy mười Service **440 PASS, 0 FAIL, TOTAL 440**, mọi exit code 0. Tổng phạm vi 11 Service: **473 PASS, 0 FAIL**. Đã kiểm tra bán/hủy, Permission, giá, điểm, rollback RAM khi Ticket thứ hai trả `false`, và không tự ghi TXT. Chưa kiểm tra đầy đủ nhánh exception/rollback thất bại, lưu khi thoát, load lại và phục hồi sau tắt bất thường; các giới hạn khác ghi trong tài liệu Simple. Tiến độ **11/11 Service trong phạm vi đã kiểm thử**.
 
 Mỗi Service đi theo thứ tự rà soát → thiết kế → CHỐT MARKDOWN → code → test → cập nhật tiến độ; đối chiếu quy tắc nghiệp vụ và quy ước code trong `AGENTS.md`. Các phần phụ thuộc Repository chưa refactor, chưa kiểm thử được thực hiện sau khi dependency sẵn sàng, không đánh dấu hoàn thành trước.
 

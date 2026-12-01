@@ -169,9 +169,11 @@ Cả hai thành viên:
 
 ### Giai đoạn 03 – Refactor Service
 
-- Kiệt đã hoàn thành 10/11 Service: `MovieService`, `RoomService`, `AuthService`, `StaffService`, `MemberService`, `PricingService`, `SeatService`, `ShowtimeService`, `InvoiceService` và `ReportService` trong phạm vi kiểm thử; `BookingService` vẫn DRAFT, chưa triển khai. Hoàng tiếp tục Data Access song song.
+- Kiệt đã hoàn thành 11/11 Service trong phạm vi kiểm thử: mười Service trước đó và `BookingService` Simple tích hợp từ commit `6bc15d2` của Hoàng. Hoàng tiếp tục Data Access song song.
 - Rà soát dependency thực tế; phần cần Repository chưa refactor xong được ghi rõ để thực hiện sau.
 - Service tuân thủ DIP qua `IRepository<T>`, Permission-only, quy tắc nghiệp vụ và quy ước code trong `AGENTS.md`; kiểm thử từng Service trước khi đánh dấu hoàn thành.
+
+Ngày 01/12/2026: `tests/test_booking_service.cpp` biên dịch C++17 và đạt Passed 33, Failed 0, Total 33, exit code 0; hồi quy mười Service đạt Passed 440, Failed 0, Total 440, mọi exit code 0. Tổng 11 Service trong phạm vi kiểm thử là 473 PASS, 0 FAIL. BookingService Simple rollback RAM khi Ticket thứ hai không thêm được và không tự ghi TXT. Tầng ứng dụng lưu Repository khi thoát chưa được kiểm thử tích hợp; các nhánh exception/rollback thất bại chưa được kiểm chứng. Tài liệu [BookingService_Simple.md](../src(docs)/business/BookingService_Simple.md) là phiên bản chính thức; [BookingService.md](../src(docs)/business/BookingService.md) là bản cũ để tham chiếu.
 
 ### Giai đoạn 04 – Hoàn thiện Backend
 
