@@ -68,3 +68,29 @@ QLabel#legend[kind="Ô trống (+)"] { background: white; border-style: dashed; 
 QLabel#demoNotice { background: #fff4e5; color: #805115; border: 1px solid #eed9b7; border-radius: 9px; padding: 9px 12px; }
 QLabel#priceValue { color: #455fe1; font-size: 21px; font-weight: bold; }
 QLabel#priceRules { background: #fff; border: 1px solid #e1e6ee; border-radius: 14px; padding: 18px; }
+
+/* Shared catalog controls */
+QLineEdit#catalogSearch { min-height: 22px; padding: 9px 12px; }
+QLabel#catalogStatus { color: #52617a; background: #f4f6fb; border-radius: 8px; padding: 8px 12px; }
+QPushButton#catalogAction { min-height: 22px; padding: 9px 13px; }
+QPushButton#catalogAction[kind="primary"] { background: #455fe1; color: white; border-color: #455fe1; }
+QPushButton#catalogAction[kind="primary"]:hover { background: #364ebf; border-color: #364ebf; }
+QPushButton#catalogLink { color: #3e58c5; background: transparent; border: 0; text-align: left; }
+QPushButton#catalogLink:hover { color: #2b43a6; text-decoration: underline; }
+
+/* Shared tables and forms */
+QTableView { alternate-background-color: #fafbfe; border: 0; }
+QTableView::item { padding: 5px 7px; border-bottom: 1px solid #edf0f5; }
+QTableView::item:selected { background: #edf0ff; color: #18243a; }
+QHeaderView::section { min-height: 24px; }
+QDialog, QMessageBox { background: #ffffff; }
+QDialog QLabel, QMessageBox QLabel { color: #25344e; }
+QDialogButtonBox QPushButton { min-width: 88px; min-height: 22px; }
+QDialogButtonBox QPushButton:default { background: #455fe1; color: white; border-color: #455fe1; }
+QDialogButtonBox QPushButton:default:hover { background: #364ebf; }
+QLineEdit, QComboBox, QAbstractSpinBox, QTextEdit, QPlainTextEdit, QDateEdit { selection-background-color: #dfe5ff; }
+QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus, QDateEdit:focus { border: 1px solid #667ce0; }
+QToolTip { background: #172543; color: white; border: 1px solid #35486f; padding: 5px 8px; }
+QScrollBar:vertical { background: #f4f6fa; width: 9px; margin: 0; }
+QScrollBar::handle:vertical { background: #c6cfe0; min-height: 28px; border-radius: 4px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }

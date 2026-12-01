@@ -17,10 +17,15 @@ Yêu cầu kỹ thuật và nghiệm thu theo [KeHoachRefactorUI.md](../../src(d
 | 01 | Khôi phục GUI B13 | DONE theo báo cáo khôi phục |
 | 02 | Chốt tài liệu và Contract | DONE |
 | 03 | ApplicationContext, CMake, main | REVIEW: Context 17/17 PASS, BookingService 33/33 PASS, CTest 2/2; `pbl2_gui` chưa build thành công |
-| 04–05 | Auth/Login/MainWindow; Catalog và thành phần chung | Chưa hoàn thành |
+| 04 | Auth, LoginView, MainWindow | REVIEW: LoginView 7/7 PASS; MainWindow biên dịch, chưa kiểm thử tương tác vì `pbl2_gui` còn lỗi View khác |
+| 05 | Catalog và thành phần chung | REVIEW: Catalog 13/13 PASS, CTest 4/4; chưa nghiệm thu GUI đầy đủ |
 | 12 | PricingManagementView | Chưa hoàn thành |
 | 13A/13B | Lịch sử hóa đơn và báo cáo; cùng thuộc Bước 13 | Chưa hoàn thành |
 | 14–15 | Booking và hủy vé | Chưa hoàn thành |
 | 16 | Kiểm thử tích hợp cùng Hoàng | Chưa hoàn thành |
 
 Kiệt và Hoàng triển khai song song các View độc lập trên nhánh riêng từ cùng commit nền của `refactor/ui`. Kiệt phối hợp Contract, review và tích hợp; thống nhất trước khi thay đổi API hoặc thành phần dùng chung. Không tự sửa Backend để làm GUI biên dịch.
+
+Ngày 01/12/2026 trên `refactor/kiet-ui`: Bước 04 đã bỏ role gate trong MainWindow, điều hướng theo Permission, dọn phiên khi logout/hết hiệu lực và gọi `saveAll()` khi đóng; lỗi lưu giữ cửa sổ mở. `test_login_view` 7/7 PASS, hồi quy Context 17/17 và BookingService 33/33 PASS, CTest 3/3 exit 0. MainWindow biên dịch nhưng chưa chạy do target `pbl2_gui` vẫn FAIL ở các View của Bước 10, 13–15; chưa kiểm chứng đóng/mở ứng dụng hoặc giao diện trực quan. Bước 03 vẫn REVIEW theo kế hoạch.
+
+Ngày 01/12/2026: Bước 05 đã refactor CatalogView và theme dùng chung, giữ API GUI công khai, lọc theo dữ liệu bảng và hiển thị ID; thông báo thành công nêu rõ RAM chờ lưu khi thoát, lỗi không lộ exception kỹ thuật. `test_catalog_view` **13/13 PASS**, hồi quy Context **17/17**, BookingService **33/33**, LoginView **7/7**; CTest **4/4 PASS, exit 0**. Build `pbl2_gui` **FAIL, exit 1** tại các View Bước 10, 13–15 do API cũ; CatalogView biên dịch. Chưa kiểm tra resize/điều hướng trên ứng dụng đầy đủ, format ngày/tiền các View và giao diện desktop; Bước 05 giữ REVIEW.

@@ -17,8 +17,8 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 01 | Khôi phục GUI B13 | Kiệt | DONE theo báo cáo |
 | 02 | Chốt tài liệu và Contract | Kiệt | DONE |
 | 03 | ApplicationContext, CMake, main | Kiệt | REVIEW: Context đạt; GUI đầy đủ còn lỗi ở View/adapter cũ |
-| 04 | Auth, LoginView, MainWindow | Kiệt | TODO |
-| 05 | CatalogView và thành phần chung | Kiệt | TODO |
+| 04 | Auth, LoginView, MainWindow | Kiệt | REVIEW: LoginView 7/7 PASS; MainWindow biên dịch, chưa chạy nghiệm thu |
+| 05 | CatalogView và thành phần chung | Kiệt | REVIEW: Catalog 13/13 PASS; GUI đầy đủ còn lỗi View khác |
 | 06 | MovieManagementView | Hoàng | TODO |
 | 07 | RoomManagementView | Hoàng | TODO |
 | 08 | SeatMapView | Hoàng | TODO |
@@ -53,15 +53,19 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 **Kết quả Bước 03 (01/12/2026):** Cấu hình CMake thành công (exit 0); build `test_application_context` thành công (exit 0), chạy **17 PASS / 0 FAIL / TOTAL 17, exit 0**. Build và chạy `test_booking_service` qua CMake thành công, **33 PASS / 0 FAIL / TOTAL 33, exit 0**; CTest hai target đạt 2/2, exit 0. Context đã kiểm tra nạp hợp lệ, file thiếu, chặn save khi load lỗi, lưu và load lại, không ghi Permission/Pricing, chặn RAM nghi bất nhất, và báo file cùng các bước đã ghi khi save thất bại. Fixture BookingService Simple xác nhận bán vé chỉ đổi RAM; `saveAll()` ghi Invoice/Ticket/Member, load lại giữ hóa đơn và điểm. Chưa chạy GUI vì target `pbl2_gui` build **FAIL, exit 1** do API cũ ở `SalesHistoryAdapter.cpp`, `InvoiceHistoryView.cpp`, `TicketCancellationView.cpp`, `BookingView.cpp`, `StaffManagementView.cpp`, `MainWindow.cpp`; chi tiết ở nhật ký cuối file. Chưa kiểm tra trực quan, đường dẫn Unicode bằng fixture thực hoặc đóng ứng dụng qua UI. `MainWindow::closeEvent` chưa gọi `saveAll()` và sẽ xử lý ở Bước 04; hiện không thể coi lưu khi thoát là đã tích hợp. Bước 03 ở REVIEW, có thể bắt đầu Bước 04 nhưng chưa nghiệm thu toàn GUI.
 
 ### 04 – Auth, LoginView, MainWindow
-- [ ] Login đúng/sai, inactive, logout, phiên hết hiệu lực; không log mật khẩu.
-- [ ] Menu theo hasPermission, bỏ isAdmin/isStaff/requireAdmin khỏi cấp quyền; khóa chức năng thiếu quyền/dữ liệu; xóa trạng thái nhạy cảm khi logout.
-- [ ] closeEvent lưu qua ApplicationContext; không tự đóng khi lưu lỗi.
+- [x] Login đúng/sai, inactive và lỗi nạp lúc khởi động đã test; mật khẩu được xóa sau thử đăng nhập, không log. Đăng xuất và phiên hết hiệu lực trong MainWindow đã code nhưng chưa chạy nghiệm thu.
+- [x] MainWindow dùng `hasPermission()` cho sidebar/điều hướng, bỏ `isAdmin()/isStaff()` khỏi cấp quyền; role chỉ để hiển thị. Khi phiên mất hiệu lực, tự trở lại LoginView; khi logout, xóa màn hình phiên. MainWindow đã biên dịch, chưa chạy kiểm thử tương tác.
+- [x] `closeEvent` gọi `ApplicationContext::saveAll()`; nếu lỗi thì báo file/bước ghi từ Context và giữ cửa sổ mở. Chưa chạy kiểm thử đóng cửa sổ vì target GUI đầy đủ chưa build.
 - Nghiệm thu: đăng nhập, điều hướng, quyền tùy chỉnh, đăng xuất, đóng ứng dụng đúng hành vi.
+
+**Kết quả Bước 04 (01/12/2026):** Cấu hình CMake và build `test_login_view` thành công, **7 PASS / 0 FAIL / TOTAL 7, exit 0**; kiểm tra mật khẩu sai, tài khoản inactive, đăng nhập đúng, Permission tùy chỉnh, logout/reset và chặn login khi nạp lỗi. Hồi quy `test_application_context` **17/17 PASS**, `test_booking_service` **33/33 PASS**; CTest **3/3 PASS, exit 0**. `MainWindow.cpp`, `LoginView.cpp` và `main.cpp` biên dịch trong target `pbl2_gui`, nhưng build toàn target **FAIL, exit 1** tại `SalesHistoryAdapter`, `InvoiceHistoryView`, `TicketCancellationView`, `BookingAdapter/BookingView`, `StaffManagementView` do API cũ của các bước 10, 13–15. Chưa chạy kiểm thử điều hướng/closeEvent hoặc kiểm tra trực quan; Bước 04 giữ **REVIEW**, không đánh dấu DONE. Bước 03 vẫn REVIEW vì chưa khởi động GUI đầy đủ.
 
 ### 05 – CatalogView và thành phần chung
 - [ ] Đồng bộ QSS, bảng, form, dialog, bộ lọc, trạng thái rỗng/lỗi, format ngày/tiền tiếng Việt theo wireframe.
 - [ ] Layout co giãn, không cắt chữ, tránh signal lặp; giữ ID thay vì cache Model pointer; bỏ pending cũ nếu API đã hỗ trợ.
 - Nghiệm thu: resize/điều hướng ổn định, widget nhất quán, không dữ liệu giả.
+
+**Kết quả Bước 05 (01/12/2026):** Đã chuẩn hóa QSS dùng chung và CatalogView: bảng xen kẽ, nút hành động, form/dialog, ô tìm kiếm, trạng thái RAM/lỗi; lọc trên dữ liệu đang hiển thị, giữ ID thay vì Model pointer, không lộ exception kỹ thuật và không đổi API công khai. `test_catalog_view` **13 PASS / 0 FAIL / TOTAL 13, exit 0**; hồi quy BookingService 33/33, ApplicationContext 17/17, LoginView 7/7; CTest **4/4 PASS, exit 0**. Đã xem ảnh chụp CatalogView trong Qt offscreen; chưa kiểm tra format ngày/tiền ở từng View, resize/điều hướng trên ứng dụng đầy đủ hoặc giao diện desktop. Build `pbl2_gui` **FAIL, exit 1** ở `StaffManagementView` (Bước 10), `SalesHistoryAdapter`/`InvoiceHistoryView` (Bước 13), `BookingView` (Bước 14), `TicketCancellationView` (Bước 15) do API cũ. CatalogView biên dịch. Giữ **REVIEW** cho đến khi nghiệm thu GUI đầy đủ.
 
 ### 06 – MovieManagementView
 - [ ] Danh sách, tìm tên, đang/sắp chiếu, thêm/sửa/xóa/bật tắt qua MovieService; ID do Service cấp; form đủ trường Model theo Contract.
