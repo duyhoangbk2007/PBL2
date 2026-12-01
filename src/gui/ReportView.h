@@ -6,7 +6,6 @@ class ReportService;
 class QLabel;
 class QBoxLayout;
 class QGridLayout;
-class QCheckBox;
 class QComboBox;
 class QTableWidget;
 class QTimer;
@@ -23,7 +22,6 @@ private:
     AuthService& auth;
     ReportService& service;
     HistoryUi::Dates* dates;
-    QCheckBox* preview;
     QLabel* status;
     std::array<QLabel*, 5> metrics;
     QTableWidget *daily, *movies;

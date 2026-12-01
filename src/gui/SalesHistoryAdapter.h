@@ -36,6 +36,7 @@ struct Invoice {
     QDateTime created, starts;
     double original, refunded, remaining;
     QList<TicketLine> tickets;
+    int ticketCount = 0;
 };
 struct InvoiceResult {
     Status status;

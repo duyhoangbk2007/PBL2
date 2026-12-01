@@ -2,11 +2,14 @@
 #include "../business/PricingService.h"
 #include "CatalogView.h"
 #include <QDoubleSpinBox>
+#include <QFrame>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <cmath>
 #include <limits>
 
 namespace {
@@ -28,9 +31,11 @@ QString formatVnd(double value)
 }
 
 PricingManagementView::PricingManagementView(PricingService& pricing, AuthService& auth)
-    : pricing(pricing), auth(auth), apply(new QPushButton("Lưu thay đổi")), message(new QLabel)
+    : pricing(pricing), auth(auth), reset(new QPushButton("Khôi phục biểu mẫu")),
+      apply(new QPushButton("Lưu thay đổi")), message(new QLabel)
 {
     auto* layout = new QVBoxLayout(this);
+    setObjectName("pricingView");
     layout->setContentsMargins(0, 0, 0, 0);
     auto* row = new QHBoxLayout;
     for (int i = 0; i < 3; ++i) {
@@ -58,14 +63,16 @@ PricingManagementView::PricingManagementView(PricingService& pricing, AuthServic
             form->addRow(new QLabel("Tỷ lệ giảm giá"));
         }
         fields[i] = new QDoubleSpinBox;
+        fields[i]->setObjectName(QString("pricingField%1").arg(i));
         fields[i]->setDecimals(6);
-        fields[i]->setRange(i < 3 ? 0.000001 : 0, i < 3 ? std::numeric_limits<double>::max() : 100);
+        fields[i]->setRange(0, i < 3 ? std::numeric_limits<double>::max() : 100);
         fields[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
         fields[i]->setLocale(QLocale(QLocale::Vietnamese));
         fields[i]->setSuffix(i < 3 ? " VND" : " %");
         form->addRow(captions[i], fields[i]);
     }
-    auto* reset = new QPushButton("Khôi phục biểu mẫu");
+    reset->setObjectName("pricingReset");
+    apply->setObjectName("pricingApply");
     form->addRow(reset, apply);
     reset->setVisible(auth.hasPermission("PRICING_UPDATE"));
     apply->setVisible(auth.hasPermission("PRICING_UPDATE"));
@@ -77,6 +84,7 @@ PricingManagementView::PricingManagementView(PricingService& pricing, AuthServic
     panels->addWidget(rules, 1);
     layout->addLayout(panels);
     message->setWordWrap(true);
+    message->setObjectName("catalogStatus");
     layout->addWidget(message);
     layout->addStretch();
     connect(reset, &QPushButton::clicked, this, &PricingManagementView::refresh);
@@ -87,6 +95,12 @@ void PricingManagementView::refresh()
 {
     message->clear();
     apply->setEnabled(false);
+    const bool canUpdate = auth.hasPermission("PRICING_UPDATE");
+    reset->setVisible(canUpdate);
+    apply->setVisible(canUpdate);
+    for (auto* card : cards) {
+        card->setText("—");
+    }
     for (auto* field : fields) {
         field->setEnabled(false);
     }
@@ -114,6 +128,9 @@ void PricingManagementView::refresh()
         }
         for (auto* field : fields) { field->setEnabled(permitted && representable); }
         apply->setEnabled(permitted && representable);
+        if (!permitted) {
+            message->setText("Chỉ xem bảng giá; tài khoản không có quyền PRICING_UPDATE.");
+        }
         if (!representable) {
             message->setText("Bảng giá có giá trị vượt độ chính xác lưu 6 chữ số thập phân. "
                              "Đã khóa chỉnh sửa để giữ nguyên dữ liệu.");
@@ -124,6 +141,15 @@ void PricingManagementView::refresh()
 void PricingManagementView::save()
 {
     if (!apply->isEnabled() || !auth.hasPermission("PRICING_UPDATE")) { return; }
+    for (int i = 0; i < 5; ++i) {
+        const double value = fields[i]->value();
+        if (!fields[i]->hasAcceptableInput() || !std::isfinite(value) ||
+            (i < 3 && value <= 0) || (i >= 3 && (value < 0 || value > 100))) {
+            message->setText("Giá trị không hợp lệ tại " + captions[i] + ". Chưa ghi thay đổi nào.");
+            fields[i]->setFocus();
+            return;
+        }
+    }
     QStringList saved;
     QString failed;
     for (int i = 0; i < 5; ++i) {
@@ -145,9 +171,16 @@ void PricingManagementView::save()
         break;
     }
     refresh();
-    QString result = saved.isEmpty() ? "Chưa ghi thay đổi." : "Đã ghi: " + saved.join(", ") + ".";
+    const QString readError = message->text();
+    QString result = saved.isEmpty() ? "Chưa ghi thay đổi nào." : "Đã ghi ngay vào TXT: " + saved.join(", ") + ".";
     if (!failed.isEmpty()) {
-        result += " Dừng tại " + failed + ". Các thay đổi còn lại chưa được ghi.";
+        result += " Không ghi được " + failed + "; đã dừng, các trường sau chưa được thử.";
+        result += " Nếu lỗi ghi xảy ra giữa chừng, tệp TXT có thể không còn nguyên vẹn.";
+    }
+    if (!readError.isEmpty()) {
+        result += " " + readError;
+    } else {
+        result += " Đã đồng bộ lại biểu mẫu từ PricingService.";
     }
     message->setText(result);
 }

@@ -3,7 +3,6 @@
 #include <QWidget>
 class AuthService;
 class InvoiceService;
-class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -24,6 +23,5 @@ private:
     QTableWidget* invoices;
     QPushButton* details;
     QLabel* status;
-    QCheckBox* preview;
     SalesHistory::InvoiceResult result;
 };

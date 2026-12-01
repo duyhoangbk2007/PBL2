@@ -1,7 +1,6 @@
 #include "ReportView.h"
 #include "HistoryWidgets.h"
 #include "PricingManagementView.h"
-#include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QHeaderView>
@@ -72,8 +71,8 @@ void plot(QTableWidget* table, const QList<SalesHistory::ChartEntry>& rows, bool
 }
 
 ReportView::ReportView(ReportService& service, AuthService& auth)
-    : auth(auth), service(service), dates(new HistoryUi::Dates), preview(new QCheckBox("Xem dữ liệu DEMO")),
-      status(HistoryUi::label({}, "demoNotice")), daily(chart("Ngày", false)), movies(chart("Phim", true)),
+    : auth(auth), service(service), dates(new HistoryUi::Dates),
+      status(HistoryUi::label({}, "catalogStatus")), daily(chart("Ngày", false)), movies(chart("Phim", true)),
       timer(new QTimer(this))
 {
     setObjectName("reportView");
@@ -97,7 +96,6 @@ ReportView::ReportView(ReportService& service, AuthService& auth)
     row->addStretch();
     filters->addLayout(row);
     auto* controls = new QHBoxLayout;
-    controls->addWidget(preview);
     controls->addStretch();
     auto* apply = new QPushButton("Áp dụng");
     auto* clear = new QPushButton("Xóa bộ lọc");
@@ -126,7 +124,7 @@ ReportView::ReportView(ReportService& service, AuthService& auth)
     for (auto* table : {daily, movies}) {
         auto* column = new QVBoxLayout;
         charts->addLayout(column, 1);
-        HistoryUi::panel(column, table == daily ? "Doanh thu thuần theo ngày"
+        HistoryUi::panel(column, table == daily ? "Doanh thu thuần theo ngày / tháng"
                                                 : "Top phim theo doanh thu vé còn SOLD")->addWidget(table);
     }
     layout->addWidget(HistoryUi::label("Tiền bán theo ngày lập hóa đơn, tiền hoàn theo ngày hủy. Xếp hạng chỉ tính vé còn SOLD của hóa đơn lập trong kỳ.", "description"));
@@ -134,7 +132,6 @@ ReportView::ReportView(ReportService& service, AuthService& auth)
     connect(timer, &QTimer::timeout, this, &ReportView::display);
     connect(apply, &QPushButton::clicked, this, &ReportView::load);
     connect(clear, &QPushButton::clicked, this, [this] { dates->setRange(); load(); });
-    connect(preview, &QCheckBox::toggled, this, &ReportView::load);
     connect(quick, &QComboBox::activated, this, [this, quick](int choice) {
         const QDate today = QDate::currentDate();
         if (!choice) { return; }
@@ -162,9 +159,11 @@ void ReportView::load()
 
 void ReportView::display()
 {
-    const auto data = SalesHistory::report(service, auth, dates->period(), preview->isChecked());
-    HistoryUi::showStatus(status, data.status, data.daily.isEmpty() && data.movies.isEmpty());
-    if (data.status.state != SalesHistory::State::Available && data.status.state != SalesHistory::State::Preview) {
+    const auto data = SalesHistory::report(service, auth, dates->period(), false);
+    const bool empty = data.sold == 0 && data.refunded == 0 && data.issued == 0 &&
+                       data.cancelled == 0 && data.movies.isEmpty();
+    HistoryUi::showStatus(status, data.status, data.status.state == SalesHistory::State::Available && empty);
+    if (data.status.state != SalesHistory::State::Available) {
         return;
     }
     const QStringList values{formatVnd(data.sold), formatVnd(data.refunded), formatVnd(data.net),

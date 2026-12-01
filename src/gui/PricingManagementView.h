@@ -23,6 +23,7 @@ private:
     std::array<QDoubleSpinBox*, 5> fields{};
     std::array<double, 5> displayed{};
     std::array<QLabel*, 3> cards{};
+    QPushButton* reset;
     QPushButton* apply;
     QLabel* message;
 };
