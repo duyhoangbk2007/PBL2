@@ -4,14 +4,13 @@
 #include <string>
 #include <vector>
 
+#include "../data_access/IRepository.h"
+
+#include "../models/Showtime.h"
 #include "../models/Seat.h"
 #include "../models/Ticket.h"
-
-#include "../data_access/ShowtimeRepository.h"
-#include "../data_access/SeatRepository.h"
-#include "../data_access/TicketRepository.h"
-#include "../data_access/InvoiceRepository.h"
-#include "../data_access/MemberRepository.h"
+#include "../models/Invoice.h"
+#include "../models/Member.h"
 
 #include "PricingService.h"
 #include "AuthService.h"
@@ -24,39 +23,53 @@ struct BookingItem
 
 struct BookingSummary
 {
-    std::vector<double> ticketPrices; //lưu giá phải trả của 1 vé
-    double totalAmount = 0; // tổng tiền
+    std::vector<double> ticketPrices;
+    double totalAmount = 0;
     int earnedPoints = 0;
 };
 
 class BookingService
 {
 private:
-    ShowtimeRepository& showtimeRepo;
-    SeatRepository& seatRepo;
-    TicketRepository& ticketRepo;
-    InvoiceRepository& invoiceRepo;
-    MemberRepository& memberRepo;
+    struct TicketCalculation
+    {
+        double basePrice;
+        double discountAmount;
+        double paidAmount;
+        int pointsEarned;
+    };
+
+    IRepository<Showtime>& showtimeRepo;
+    IRepository<Seat>& seatRepo;
+    IRepository<Ticket>& ticketRepo;
+    IRepository<Invoice>& invoiceRepo;
+    IRepository<Member>& memberRepo;
 
     PricingService& pricingService;
     AuthService& authService;
-    
-    bool storageFailed = false;
-    void rollbackBooking(const std::vector<std::string>& addedTicketIds,
-                         const std::string& invoiceId,
-                         bool invoiceAdded,
-                         Member* member,
-                         int oldPoints);
+
+    bool isSeatSold(const std::string& showtimeId, const std::string& seatId);
+
+    bool calculateBookingDetails(const std::string& showtimeId,
+                                 const std::vector<BookingItem>& items,
+                                 const std::string& memberId,
+                                 BookingSummary& summary,
+                                 std::vector<TicketCalculation>& details);
+
+    void rollbackBooking(const std::vector<std::string>& ticketIds,
+                         int addedCount,
+                         const std::string& invoiceId);
+
 public:
-    BookingService(ShowtimeRepository& showtimeRepo,
-                   SeatRepository& seatRepo,
-                   TicketRepository& ticketRepo,
-                   InvoiceRepository& invoiceRepo,
-                   MemberRepository& memberRepo,
+    BookingService(IRepository<Showtime>& showtimeRepo,
+                   IRepository<Seat>& seatRepo,
+                   IRepository<Ticket>& ticketRepo,
+                   IRepository<Invoice>& invoiceRepo,
+                   IRepository<Member>& memberRepo,
                    PricingService& pricingService,
                    AuthService& authService);
 
-    std::vector<Seat*> getAvailableSeats(const std::string& showtimeId);
+    std::vector<const Seat*> getAvailableSeats(const std::string& showtimeId);
 
     bool calculateBooking(const std::string& showtimeId,
                           const std::vector<BookingItem>& items,

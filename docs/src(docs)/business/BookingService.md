@@ -463,7 +463,7 @@ bool BookingService::calculateBookingDetails(const string& showtimeId,
             discount < 0 ||
             discount > basePrice ||
             paidAmount < 0 ||
-            !isfinite(calculated.totalAmount + paidAmount) ||)
+            !isfinite(calculated.totalAmount + paidAmount))
         {
             return false;
         }
