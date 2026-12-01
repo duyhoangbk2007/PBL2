@@ -49,9 +49,9 @@ ApplicationContext::ApplicationContext(
       auth(users, permissions),
       movies(movieRepo, auth),
       rooms(roomRepo, auth),
-      seats(seatRepo, auth),
+      seats(seatRepo, showtimeRepo, ticketRepo, auth),
       showtimes(
-          showtimeRepo, movieRepo, roomRepo, auth),
+          showtimeRepo, movieRepo, ticketRepo, invoiceRepo, auth),
       staff(users, auth),
       members(memberRepo, auth),
       pricing(pricingRepo, auth),
@@ -69,6 +69,11 @@ ApplicationContext::ApplicationContext(
 
 QString ApplicationContext::load()
 {
+    if (loadAttempted) {
+        return "Dữ liệu đã được nạp hoặc đã thử nạp. Hãy mở lại ứng dụng để tránh mất thay đổi trong RAM.";
+    }
+    loadAttempted = true;
+
     pricingError.clear();
     memberError.clear();
     catalogError.clear();
@@ -95,6 +100,8 @@ QString ApplicationContext::load()
         }
     } catch (const std::exception&) {
         return error();
+    } catch (...) {
+        return error();
     }
 
     // 2. Cấu hình giá
@@ -105,6 +112,8 @@ QString ApplicationContext::load()
         }
     } catch (const std::exception&) {
         pricingError = error();
+    } catch (...) {
+        pricingError = error();
     }
 
     // 3. Thành viên
@@ -114,6 +123,8 @@ QString ApplicationContext::load()
             memberError = error();
         }
     } catch (const std::exception&) {
+        memberError = error();
+    } catch (...) {
         memberError = error();
     }
 
@@ -146,6 +157,9 @@ QString ApplicationContext::load()
     } catch (const std::exception&) {
         catalogError = error();
         return {};
+    } catch (...) {
+        catalogError = error();
+        return {};
     }
 
     // 5. Dữ liệu giao dịch
@@ -164,6 +178,8 @@ QString ApplicationContext::load()
         }
     } catch (const std::exception&) {
         transactionError = error();
+    } catch (...) {
+        transactionError = error();
     }
 
     return {};
@@ -171,6 +187,10 @@ QString ApplicationContext::load()
 
 QString ApplicationContext::saveAll()
 {
+    if (savingBlocked) {
+        return "Không thể lưu: dữ liệu trong RAM có thể không nhất quán sau lỗi giao dịch. Chưa ghi file nào.";
+    }
+
     struct SaveStep {
         QString fileName;
         bool loaded;
@@ -184,13 +204,18 @@ QString ApplicationContext::saveAll()
         {"rooms.txt", roomRepo.isLoaded(), [this] { return roomRepo.save(); }},
         {"seats.txt", seatRepo.isLoaded(), [this] { return seatRepo.save(); }},
         {"showtimes.txt", showtimeRepo.isLoaded(), [this] { return showtimeRepo.save(); }},
-        {"pricing.txt", pricingRepo.isLoaded(), [this] { return pricingRepo.save(); }},
         {"members.txt", memberRepo.isLoaded(), [this] { return memberRepo.save(); }},
         {"invoices.txt", invoiceRepo.isLoaded(), [this] { return invoiceRepo.save(); }},
         {"tickets.txt", ticketRepo.isLoaded(), [this] { return ticketRepo.save(); }}
     };
 
     QStringList missing;
+    if (!loadAttempted || !permissions.isLoaded()) {
+        missing << "role_permissions.txt";
+    }
+    if (!pricingRepo.isLoaded()) {
+        missing << "pricing.txt";
+    }
     for (const SaveStep& step : steps) {
         if (!step.loaded) {
             missing << step.fileName;
@@ -216,4 +241,9 @@ QString ApplicationContext::saveAll()
         return "Luu " + step.fileName + " that bai. Da ghi: " + saved.join(", ") + ".";
     }
     return {};
+}
+
+void ApplicationContext::blockSaving()
+{
+    savingBlocked = true;
 }

@@ -33,9 +33,11 @@ Các thành phần chưa tuân thủ sẽ được refactor theo kế hoạch, k
 
 **Mẫu chuẩn cho Concrete Repository (áp dụng cho Hoàng và Kiệt):** Dùng `MovieRepository.h`, `MovieRepository.cpp` và `MovieRepository.md` làm mẫu về cấu trúc, thứ tự hàm, cách viết code, validation, lỗi, bộ nhớ và bố cục tài liệu. Điều chỉnh logic theo Model, không sao chép máy móc. Thực hiện: Rà soát → Thiết kế Markdown → CHỐT MARKDOWN → Code → Test → Cập nhật tài liệu.
 
-## 3. Quy trình Markdown-first bắt buộc
+## 3. Quy trình phát triển Backend và GUI
 
-Áp dụng cho cả Hoàng, Kiệt và Codex khi tạo hoặc sửa lớp/hàm C++.
+### 3.1. Backend: Markdown-first bắt buộc
+
+Áp dụng cho cả Hoàng, Kiệt và Codex khi tạo hoặc sửa lớp/hàm C++ trong Backend; không áp dụng cho `src/gui/` và `tests/GUI/`.
 
 1. **Phân tích:** Đọc code, yêu cầu, test và tài liệu liên quan.
 2. **Thiết kế:** Xác định thuộc tính, API, constructor/destructor, các hàm, dependency, Permission, xử lý lỗi và quan hệ dữ liệu.
@@ -56,14 +58,22 @@ Các thành phần chưa tuân thủ sẽ được refactor theo kế hoạch, k
 - Phân biệt rõ trạng thái: dự kiến, đã chốt, đã triển khai và kiểm thử.
 - Không đánh dấu hoàn thành khi chưa có kết quả kiểm thử thực tế.
 
+### 3.2. GUI: Vibe Coding
+
+- Áp dụng cho `src/gui/` và `tests/GUI/`; không yêu cầu viết Markdown thiết kế từng lớp, từng hàm trước khi code.
+- Nguồn hướng dẫn chính thức là `docs/src(docs)/gui/`: `gui.md`, `Business_UI_Contract.md`, `KeHoachRefactorUI.md` và wireframe HTML. Tài liệu GUI cũ chỉ dùng để tham khảo.
+- Chủ động triển khai, tổ chức code GUI, build, test và sửa lỗi theo từng bước trong `KeHoachRefactorUI.md`; cập nhật tiến độ trong file này sau mỗi bước.
+- Bảo đảm giao diện đẹp, đồng bộ, đúng nghiệp vụ và hoạt động ổn định. Không tự ý sửa Backend, public API, Permission hoặc định dạng TXT; nếu Backend thiếu API hoặc có lỗi, báo cáo thay vì tự sửa hay bypass.
+
 ## 4. Quy chuẩn tài liệu
 
 - `docs/architecture/`: Kiến trúc, sơ đồ và quyết định thiết kế.
 - `docs/overview/`: Tổng quan, quy tắc nghiệp vụ và định dạng dữ liệu.
 - `docs/development/`: Kế hoạch, phân công, tiến độ, nhiệm vụ và Markdown thiết kế.
-- `docs/src/`: Tài liệu code chi tiết theo module, cập nhật sau khi code được kiểm thử thành công.
+- `docs/src/`: Tài liệu code Backend chi tiết theo module, cập nhật sau khi code được kiểm thử thành công.
+- `docs/src(docs)/gui/`: Tài liệu chính thức và tiến độ refactor GUI theo mục 3.2.
 
-**Yêu cầu:**
+**Yêu cầu tài liệu chi tiết Backend:**
 
 - Mỗi file có tiêu đề, bố cục rõ ràng và liên kết chính xác.
 - Không lặp nội dung hoặc tạo nhiều phiên bản code chuẩn khác nhau.
@@ -139,17 +149,17 @@ g++ -std=c++17 -I src tests/test_room_service.cpp $(find src -name "*.cpp" ! -na
 - Không xóa hoặc sửa test chỉ để tạo kết quả PASS.
 - Ghi nhận kết quả chạy thực tế và những phần chưa kiểm chứng.
 
-Chỉ bàn giao khi code khớp Markdown đã chốt, biên dịch thành công, test liên quan đạt yêu cầu và tài liệu được cập nhật.
+Với Backend, chỉ bàn giao khi code khớp Markdown đã chốt, biên dịch thành công, test liên quan đạt yêu cầu và tài liệu được cập nhật. Với GUI, thực hiện build, test và ghi kết quả theo từng bước của `KeHoachRefactorUI.md`.
 
 ## 8. Git và cộng tác Hoàng–Kiệt–Codex
 
-- Hoàng và Kiệt cùng tuân thủ quy trình Markdown-first.
+- Hoàng, Kiệt và Codex tuân thủ Markdown-first khi làm Backend; GUI theo mục 3.2.
 - Làm việc trên nhánh riêng, không trực tiếp sửa `main` khi chưa thống nhất.
 - Đồng bộ code mới nhất trước khi bắt đầu công việc.
 - Chỉ sửa module và file thuộc phạm vi được giao.
 - Trước khi thay đổi API, interface, schema, Permission hoặc quan hệ Model, phải thống nhất với người còn lại.
 - Tạo Pull Request sau khi hoàn thành công việc.
-- PR cần nêu nội dung thay đổi, Markdown đã chốt, kết quả test và vấn đề còn tồn tại.
+- PR cần nêu nội dung thay đổi, tài liệu tương ứng với quy trình Backend hoặc GUI, kết quả test và vấn đề còn tồn tại.
 - Người còn lại review code, tài liệu và khả năng tương thích trước khi merge.
 - Kiểm tra xung đột, biên dịch và chạy test liên quan trước khi merge vào `main`.
 - Codex không tự ý commit, push, merge hoặc sửa ngoài phạm vi khi chưa được yêu cầu.

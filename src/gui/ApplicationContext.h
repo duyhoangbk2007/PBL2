@@ -13,6 +13,16 @@
 #include "../business/BookingService.h"
 #include "../business/InvoiceService.h"
 #include "../business/ReportService.h"
+#include "../data_access/UserRepository.h"
+#include "../data_access/RolePermissionRepository.h"
+#include "../data_access/MovieRepository.h"
+#include "../data_access/RoomRepository.h"
+#include "../data_access/SeatRepository.h"
+#include "../data_access/ShowtimeRepository.h"
+#include "../data_access/MemberRepository.h"
+#include "../data_access/PricingRepository.h"
+#include "../data_access/InvoiceRepository.h"
+#include "../data_access/TicketRepository.h"
 
 #include <QString>
 
@@ -31,6 +41,8 @@ private:
 
     InvoiceRepository invoiceRepo;
     TicketRepository ticketRepo;
+    bool loadAttempted = false;
+    bool savingBlocked = false;
 
 public:
     explicit ApplicationContext(const QString& dataDirectory);
@@ -38,6 +50,7 @@ public:
     QString load();
     // Empty on success; otherwise describes the file that blocked saving.
     QString saveAll();
+    void blockSaving();
 
     AuthService auth;
     MovieService movies;
