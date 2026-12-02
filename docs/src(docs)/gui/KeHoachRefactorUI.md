@@ -10,6 +10,8 @@ AI chủ động code GUI, QSS, helper, adapter, CMake, script chạy và test G
 
 ## 2. Tiến độ
 
+**Tích hợp hai nhánh vào `refactor/ui` (02/12/2026):** Đã merge Kiệt `311e3a65` rồi Hoàng `4d737496`. Cấu hình CMake mới thành công; `pbl2_gui` và 10 target test được chọn build thành công. Build toàn bộ còn FAIL (exit 1) tại `tests/GUI/test_navigation.cpp` vì gọi `AuthService::isAdmin()` và `isStaff()` đã bỏ. CTest từ build mới: 9/9 test đầu PASS; `gui_booking` FAIL ở kiểm tra giới hạn ô giá, `gui_restart` FAIL khi khởi động lại tiến trình. Hồi quy 11 Service đạt **528 PASS, 0 FAIL**, mọi exit code 0. Các kết quả build lỗi ở StaffManagementView phía dưới là mốc trước tích hợp; View này đã biên dịch trong `pbl2_gui` mới. Bước 16 vẫn REVIEW/TODO theo tiêu chí nghiệm thu, chưa DONE.
+
 Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo yêu cầu ngày 01/12/2026; Bước 03 đã kiểm thử riêng ApplicationContext nhưng target GUI đầy đủ còn lỗi ở StaffManagementView (Bước 10). Backend đã chạy lại 11 Service: 528 PASS, 0 FAIL, mọi exit code 0; G01, G02, G03 đã tích hợp trong các View của Kiệt nhưng chưa nghiệm thu GUI đầy đủ. Tiến độ 2/16 (12,5%). Trạng thái: TODO, IN_PROGRESS, REVIEW, BLOCKED, DONE. Chỉ DONE khi đạt nghiệm thu; bước 13 gồm A/B.
 
 | Bước | Nhiệm vụ | Phụ trách | Trạng thái |
@@ -19,19 +21,19 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 03 | ApplicationContext, CMake, main | Kiệt | REVIEW: Context 20/20 PASS; GUI đầy đủ còn lỗi ở StaffManagementView |
 | 04 | Auth, LoginView, MainWindow | Kiệt | REVIEW: LoginView 7/7 PASS; MainWindow biên dịch, chưa chạy nghiệm thu |
 | 05 | CatalogView và thành phần chung | Kiệt | REVIEW: Catalog 13/13 PASS; GUI đầy đủ còn lỗi View khác |
-| 06 | MovieManagementView | Hoàng | TODO |
-| 07 | RoomManagementView | Hoàng | TODO |
-| 08 | SeatMapView | Hoàng | TODO |
-| 09 | ShowtimeManagementView | Hoàng | TODO |
-| 10 | StaffManagementView | Hoàng | TODO |
-| 11 | MemberManagementView | Hoàng | TODO |
+| 06 | MovieManagementView | Hoàng | REVIEW: View/test đã sửa; chờ build tích hợp và kiểm tra trực quan |
+| 07 | RoomManagementView | Hoàng | REVIEW: View/test đã sửa; chờ build tích hợp và kiểm tra trực quan |
+| 08 | SeatMapView | Hoàng | REVIEW: View/test đã sửa; chờ build tích hợp và kiểm tra trực quan |
+| 09 | ShowtimeManagementView | Hoàng | REVIEW: View/test đã sửa; chờ refresh Booking và kiểm tra trực quan |
+| 10 | StaffManagementView | Hoàng | REVIEW: View/test đã sửa; chờ kiểm tra phiên khi khóa tài khoản |
+| 11 | MemberManagementView | Hoàng | REVIEW: View/test đã sửa; chờ refresh điểm với Booking |
 | 12 | PricingManagementView | Kiệt | REVIEW: test riêng 18/18 PASS; khóa sau lỗi ghi, GUI đầy đủ chưa build |
 | 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | 13A REVIEW: G01 GUI 16/16 PASS; 13B REVIEW: G03 GUI 16/16 PASS; chưa build/chạy ứng dụng đầy đủ |
 | 14 | BookingAdapter, BookingView | Kiệt | REVIEW: test riêng 23/23 PASS; GUI đầy đủ chưa build |
 | 15 | TicketCancellationView | Kiệt | REVIEW: G02 GUI 30/30 PASS; chưa test rollback lỗi và ứng dụng đầy đủ |
 | 16 | Kiểm thử tích hợp | Hoàng và Kiệt | TODO |
 
-Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệt phụ trách `ApplicationContext`, `MainWindow`, CMake, `main.cpp`, script và thành phần GUI dùng chung; Hoàng chỉ sửa View/test ở Bước 06–11. Hai người thống nhất trước khi đổi API hoặc file dùng chung, review trước khi merge. Nhánh làm việc **dự kiến** là `refactor/kiet-ui` và `refactor/hoang-ui`, cùng tách từ **một commit nền** trên `refactor/ui`; chưa coi hai nhánh này đã được tạo.
+Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệt phụ trách `ApplicationContext`, `MainWindow`, CMake, `main.cpp`, script và thành phần GUI dùng chung; Hoàng chỉ sửa View/test ở Bước 06–11. Hai người thống nhất trước khi đổi API hoặc file dùng chung, review trước khi merge. Checkout Bước 06 đã xác nhận nhánh làm việc `refactor/hoang-ui`; `refactor/kiet-ui` và commit nền chung cần đối chiếu khi tích hợp, chưa ghi là đã xác nhận trong checkout này.
 
 ## 3. Checklist triển khai và nghiệm thu
 
@@ -68,30 +70,52 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 **Kết quả Bước 05 (01/12/2026):** Đã chuẩn hóa QSS dùng chung và CatalogView: bảng xen kẽ, nút hành động, form/dialog, ô tìm kiếm, trạng thái RAM/lỗi; lọc trên dữ liệu đang hiển thị, giữ ID thay vì Model pointer, không lộ exception kỹ thuật và không đổi API công khai. `test_catalog_view` **13 PASS / 0 FAIL / TOTAL 13, exit 0**; hồi quy BookingService 33/33, ApplicationContext 17/17, LoginView 7/7; CTest **4/4 PASS, exit 0**. Đã xem ảnh chụp CatalogView trong Qt offscreen; chưa kiểm tra format ngày/tiền ở từng View, resize/điều hướng trên ứng dụng đầy đủ hoặc giao diện desktop. Build `pbl2_gui` **FAIL, exit 1** ở `StaffManagementView` (Bước 10), `SalesHistoryAdapter`/`InvoiceHistoryView` (Bước 13), `BookingView` (Bước 14), `TicketCancellationView` (Bước 15) do API cũ. CatalogView biên dịch. Giữ **REVIEW** cho đến khi nghiệm thu GUI đầy đủ.
 
 ### 06 – MovieManagementView
-- [ ] Danh sách, tìm tên, đang/sắp chiếu, thêm/sửa/xóa/bật tắt qua MovieService; ID do Service cấp; form đủ trường Model theo Contract.
+- [x] Đã refactor `MovieManagementView.h/.cpp`, cập nhật `tests/GUI/test_catalog.cpp`: danh sách, tìm tên, lọc đang/sắp chiếu, thêm/sửa/xóa/bật tắt qua MovieService; ID do Service cấp, form đủ trường Model theo Contract.
+- [ ] Chạy test GUI tích hợp và kiểm tra trực quan sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: CRUD, dữ liệu sai, phim có liên kết bị từ chối đúng nghiệp vụ; refresh lựa chọn suất.
 
+**Trạng thái Bước 06: REVIEW (02/12/2026).** `MovieManagementView.cpp` và `test_catalog.cpp` đã biên dịch thành công trong các target CMake tương ứng; `tests/test_movie_service.cpp` chạy đạt **41 PASS, 0 FAIL, Total 41**. Target `pbl2_gui` và `test_gui_navigation` vẫn build thất bại do API cũ trong các thành phần GUI ngoài phạm vi Bước 06, nên chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan. Chỉ nghiệm thu hoàn toàn sau khi tích hợp các thành phần liên quan và chạy các kiểm tra còn thiếu; chưa đánh dấu DONE.
+
 ### 07 – RoomManagementView
-- [ ] Danh sách, thêm/sửa/xóa, setRoomActive; tên, kích thước, trạng thái; mở sơ đồ khi có quyền, không tự sửa ghế.
+- [x] Đã refactor `RoomManagementView.h/.cpp` và cập nhật phần Room trong `tests/GUI/test_catalog.cpp`: danh sách, thêm/sửa/xóa, `setRoomActive`; tên, kích thước, trạng thái; mở sơ đồ khi có quyền, không tự sửa ghế.
+- [ ] Chạy test GUI tích hợp và kiểm tra trực quan sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: CRUD, thu nhỏ phòng, phòng còn ghế/suất tham chiếu, suất tương lai; refresh danh sách phòng.
 
+**Trạng thái Bước 07: REVIEW (02/12/2026).** `RoomManagementView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng. `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**; hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Target `pbl2_gui` và `test_gui_navigation` vẫn build thất bại do API cũ ở các thành phần GUI ngoài phạm vi Bước 07, nên chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan. Chỉ nghiệm thu hoàn toàn sau khi tích hợp các thành phần liên quan và chạy các kiểm tra còn thiếu; chưa đánh dấu DONE.
+
 ### 08 – SeatMapView
-- [ ] Hàng/cột, ô rỗng, STANDARD/VIP/COUPLE; ghế đôi một mã/một vé; add đúng ownership, sửa loại, xóa theo roomId + seatId.
-- [ ] Giao kiểm tra khóa sơ đồ/lịch sử vé cho SeatService, không sao chép helper private.
+- [x] Đã refactor `SeatMapView.h/.cpp` và phần Seat trong `tests/GUI/test_catalog.cpp`; giữ `SeatGrid`, `QTableView`, delegate, bổ sung thông tin phòng và hướng dẫn theo wireframe. Hàng/cột, ô rỗng, STANDARD/VIP/COUPLE; ghế đôi một mã/một vị trí logic; thêm đúng ownership, sửa loại và xóa theo roomId + seatId.
+- [x] Bỏ điều kiện khóa theo số suất chiếu và TODO cũ; giao kiểm tra khóa sơ đồ/lịch sử vé cho SeatService, không sao chép helper private. Dialog giữ dữ liệu khi Service từ chối hoặc ném exception.
+- [ ] Chạy test GUI tích hợp và kiểm tra trực quan sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: trùng mã/vị trí, ngoài phòng, lịch sử vé, sơ đồ khóa, quyền và refresh.
 
+**Trạng thái Bước 08: REVIEW (02/12/2026).** `SeatMapView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng; `git diff --check` sạch. `tests/test_seat_service.cpp` đạt **43 PASS, 0 FAIL**; hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL** và `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**. Chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan: `test_gui_navigation` lỗi API `isAdmin()`/`isStaff()` cũ tại `test_navigation.cpp`; `pbl2_gui` lỗi API quyền và kiểu `Invoice*` tại `SalesHistoryAdapter.cpp`. Các lỗi này ngoài phạm vi Bước 08 và cần phối hợp Kiệt khi tích hợp; chưa đánh dấu DONE. `SeatRepository.md` còn nội dung lỗi thời về trạng thái kiểm tra lịch sử Ticket tại SeatService, ghi nhận để rà soát tài liệu Backend riêng sau, không sửa trong bước này.
+
 ### 09 – ShowtimeManagementView
-- [ ] Danh sách/lọc, thêm/sửa/hủy/xóa; phim/phòng qua Service có quyền đọc; giờ kết thúc theo thời lượng, Service quyết định hợp lệ.
-- [ ] Hủy khác xóa; không tự hủy vé/hoàn tiền, không sửa suất có lịch sử vé.
+- [x] Đã refactor `ShowtimeManagementView.h/.cpp` và phần Showtime trong `tests/GUI/test_catalog.cpp`: bảng thời gian gộp, bộ lọc, số kết quả, trạng thái rỗng, thêm/xem/sửa/hủy/xóa qua ShowtimeService; chọn phim/phòng theo quyền đọc, tính `endAt` theo thời lượng bằng DateTime.
+- [x] Phân biệt hủy và xóa, xác nhận riêng; không tự hủy vé/hoàn tiền. Service kiểm tra lịch, trạng thái và lịch sử Ticket/Invoice; form giữ dữ liệu khi `false` hoặc exception, refresh giữ bộ lọc/lựa chọn và hỗ trợ `refresh(movieId)`.
+- [ ] Chạy test GUI tích hợp, kiểm tra trực quan và xác nhận refresh BookingView sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: trùng lịch/khoảng nghỉ, ngày chiếu, suất quá giờ, lịch sử Ticket/Invoice và SOLD; refresh Booking.
 
+**Trạng thái Bước 09: REVIEW (02/12/2026).** `ShowtimeManagementView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng; `git diff --check` sạch. `tests/test_showtime_service.cpp` đạt **58 PASS, 0 FAIL**; `tests/test_showtime_repository.cpp` đạt **85 PASS, 0 FAIL**; hồi quy MovieService **41 PASS**, RoomService **43 PASS**, SeatService **43 PASS**. Tổng năm bài test **270 PASS, 0 FAIL**. Target `test_gui_navigation` và `pbl2_gui` vẫn build thất bại do API cũ trong `test_navigation.cpp`, `SalesHistoryAdapter.cpp`, `InvoiceHistoryView.cpp` và `TicketCancellationView.cpp`, ngoài phạm vi Bước 09. Chưa chạy test GUI tích hợp, kiểm tra trực quan hoặc xác nhận refresh BookingView; cần phối hợp Kiệt và chưa đánh dấu DONE. `ShowtimeRepository.md` và wireframe v8 còn mô tả ShowtimeService chưa hoàn thiện kiểm tra lịch sử/vé SOLD; ghi nhận để cập nhật riêng sau, không sửa hai tài liệu trong bước này.
+
 ### 10 – StaffManagementView
-- [ ] Danh sách, tìm, thêm/sửa, setStaffActive hai chiều theo STAFF_DEACTIVATE; không hiển thị mật khẩu, giữ credential khi sửa hồ sơ nếu không đổi mật khẩu; không đổi role/xóa Staff/quản lý Admin.
+- [x] Đã refactor `StaffManagementView.h/.cpp` và phần Staff trong `tests/GUI/test_catalog.cpp`: danh sách, tìm kiếm, số kết quả, trạng thái rỗng, xem chi tiết, thêm/sửa, khóa/mở khóa qua `StaffService::setStaffActive(id, active)` thay cho `deactivateStaff()`.
+- [x] Dùng Permission-only; không hiển thị credential; giữ mật khẩu cũ khi sửa hồ sơ mà không đổi mật khẩu, giữ dữ liệu form khi `false`/exception; chỉ quản lý STAFF, không đổi role hoặc xóa tài khoản.
+- [ ] Chạy test GUI tích hợp, kiểm tra trực quan và xác nhận hành vi phiên đăng nhập khi tài khoản đang dùng bị khóa sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: username trùng, dữ liệu sai, inactive/reactivate, login tương ứng, thiếu quyền.
 
+**Trạng thái Bước 10: REVIEW (02/12/2026).** `StaffManagementView.cpp` và `test_catalog.cpp` biên dịch thành công; `git diff --check` sạch. Bảy bộ test Backend chạy đạt **317 PASS, 0 FAIL**: StaffService **32**, AuthService **31**, UserRepository **69**, MovieService **41**, RoomService **43**, SeatService **43**, ShowtimeService **58** PASS; mỗi bộ **0 FAIL**. Target `test_gui_navigation` và `pbl2_gui` vẫn build thất bại do lời gọi `isAdmin()`/`isStaff()` cũ và kiểu `Invoice*` không còn phù hợp tại `test_navigation.cpp`, `SalesHistoryAdapter.cpp`, `InvoiceHistoryView.cpp`, `TicketCancellationView.cpp` ngoài phạm vi Bước 10. Chưa chạy test GUI tích hợp hoặc kiểm tra trực quan. Cần phối hợp Kiệt kiểm tra hành vi phiên đăng nhập khi tài khoản đang dùng bị khóa; chưa đánh dấu DONE.
+
 ### 11 – MemberManagementView
-- [ ] Danh sách, tìm mã/điện thoại, thêm/sửa tên và điện thoại; điểm chỉ đọc, mới 0 điểm; không thêm email/xóa/đổi điểm.
+- [x] Đã refactor `MemberManagementView.h/.cpp` và phần Member trong `tests/GUI/test_catalog.cpp`; giữ CatalogView, hoàn thiện danh sách, tìm kiếm, số kết quả, trạng thái rỗng và dialog chi tiết chỉ đọc.
+- [x] Form thêm/sửa chỉ nhập tên và số điện thoại, giữ dữ liệu khi thao tác thất bại; khi sửa tra cứu lại theo `memberId` và lấy điểm mới nhất. Điểm chỉ đọc, thành viên mới 0 điểm; test Member đã bỏ `const_cast` sửa điểm trực tiếp.
+- [ ] Chạy test GUI tích hợp, kiểm tra trực quan và xác nhận refresh thành viên/điểm với BookingView sau bán/hủy vé.
 - Nghiệm thu: giữ số 0 đầu, điện thoại trùng/sai, điểm không đổi bởi form; refresh Booking.
+
+**Trạng thái Bước 11: REVIEW (02/12/2026).** `MemberManagementView.cpp` và `test_catalog.cpp` biên dịch riêng thành công; `git diff --check` sạch. `tests/test_member_repository.cpp` đạt **204 PASS, 0 FAIL**. Toàn bộ 11 bộ test Service Backend đạt **473 PASS, 0 FAIL**: MovieService **41**, RoomService **43**, AuthService **31**, StaffService **32**, MemberService **45**, PricingService **67**, SeatService **43**, ShowtimeService **58**, InvoiceService **34**, ReportService **46**, BookingService **33** PASS; mỗi bộ **0 FAIL**. Build `pbl2_gui` và `test_gui_navigation` vẫn thất bại do API quyền `isAdmin()`/`isStaff()` cũ và kiểu `Invoice*` tại các thành phần ngoài phạm vi Bước 11. Chưa chạy test GUI tích hợp hoặc kiểm tra trực quan. Kiệt cần phối hợp xác nhận refresh dữ liệu thành viên và điểm giữa MemberManagementView và BookingView sau bán/hủy vé; chưa đánh dấu DONE.
+
+**Tổng kết phần Hoàng:** Đã triển khai code **6/6 View** của Bước 06–11; cả sáu đang **REVIEW**, chờ nghiệm thu GUI tích hợp và các kiểm tra trực quan/liên màn hình tương ứng.
 
 ### 12 – PricingManagementView
 - [ ] Ba giá ghế và hai tỷ lệ; cập nhật từng trường qua PricingService, giá hữu hạn dương, tỷ lệ 0–100; ghi ngay theo Service.
