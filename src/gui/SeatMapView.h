@@ -24,4 +24,6 @@ private:
     QComboBox* picker;
     SeatGrid* grid;
     QLabel* status;
+    QLabel* roomInfo;
+    QLabel* panelTitle;
 };

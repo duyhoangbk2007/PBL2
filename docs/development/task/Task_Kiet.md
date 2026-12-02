@@ -24,3 +24,5 @@ Yêu cầu kỹ thuật và nghiệm thu theo [KeHoachRefactorUI.md](../../src(d
 | 16 | Kiểm thử tích hợp cùng Hoàng | Chưa hoàn thành |
 
 Kiệt và Hoàng triển khai song song các View độc lập trên nhánh riêng từ cùng commit nền của `refactor/ui`. Kiệt phối hợp Contract, review và tích hợp; thống nhất trước khi thay đổi API hoặc thành phần dùng chung. Không tự sửa Backend để làm GUI biên dịch.
+
+**Phối hợp Bước 08 (REVIEW, 02/12/2026):** Phần SeatMapView và test Seat của Hoàng đã biên dịch thành công; SeatService **43 PASS, 0 FAIL**, hồi quy MovieService **41 PASS, 0 FAIL**, RoomService **43 PASS, 0 FAIL**. Khi tích hợp GUI, cần xử lý lời gọi `isAdmin()`/`isStaff()` cũ trong `tests/GUI/test_navigation.cpp` và API quyền/kiểu `Invoice*` cũ trong `src/gui/SalesHistoryAdapter.cpp`, rồi chạy test GUI tích hợp và kiểm tra trực quan. Bước 08 vẫn REVIEW, chưa nghiệm thu DONE. Vấn đề nội dung lỗi thời trong `SeatRepository.md` thuộc rà soát tài liệu Backend riêng.

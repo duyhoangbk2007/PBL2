@@ -7,6 +7,8 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
@@ -19,6 +21,7 @@
 #include <QVBoxLayout>
 #include <map>
 #include <memory>
+#include <exception>
 
 namespace {
 QString rowName(int row)
@@ -115,7 +118,8 @@ public:
 
 SeatMapView::SeatMapView(RoomService& rooms, SeatService& seats, AuthService& auth, bool transactionReady)
     : rooms(rooms), seats(seats), auth(auth), transactionReady(transactionReady),
-      picker(new QComboBox), grid(new SeatGrid(this)), status(new QLabel)
+      picker(new QComboBox), grid(new SeatGrid(this)), status(new QLabel),
+      roomInfo(new QLabel), panelTitle(new QLabel)
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -124,11 +128,15 @@ SeatMapView::SeatMapView(RoomService& rooms, SeatService& seats, AuthService& au
     toolbar->addWidget(new QLabel("Phòng chiếu"));
     toolbar->addWidget(picker);
     toolbar->addStretch();
+    roomInfo->setObjectName("seatRoomInfo");
+    toolbar->addWidget(roomInfo);
     layout->addLayout(toolbar);
     auto* panel = new QFrame;
     panel->setObjectName("panel");
     auto* body = new QVBoxLayout(panel);
     body->setContentsMargins(22, 20, 22, 18);
+    panelTitle->setObjectName("seatPanelTitle");
+    body->addWidget(panelTitle);
     auto* screen = new QLabel("M À N   H Ì N H");
     screen->setObjectName("cinemaScreen");
     screen->setAlignment(Qt::AlignCenter);
@@ -162,6 +170,10 @@ SeatMapView::SeatMapView(RoomService& rooms, SeatService& seats, AuthService& au
     }
     legend->addStretch();
     body->addLayout(legend);
+    auto* help = new QLabel("Chọn ghế để xem hoặc đổi loại; chọn dấu + để thêm ghế. Kích thước sơ đồ được chỉnh trong Quản lý phòng chiếu.");
+    help->setWordWrap(true);
+    help->setObjectName("seatHelp");
+    body->addWidget(help);
     layout->addWidget(panel, 1);
     status->setWordWrap(true);
     status->setTextFormat(Qt::PlainText);
@@ -209,12 +221,15 @@ void SeatMapView::refresh(const QString& preferredRoom)
 void SeatMapView::loadRoom()
 {
     grid->replace(0, 0, {});
+    roomInfo->clear();
+    panelTitle->setText("Sơ đồ ghế");
     const auto key = picker->currentData().toString().toStdString();
     const auto* room = rooms.findRoomById(key);
     if (!room) {
         status->setText("Chưa có phòng để hiển thị.");
         return;
     }
+    panelTitle->setText("Sơ đồ ghế · " + QString::fromStdString(room->getName()));
     Positions positions;
     const int count = seats.getSeatCount();
     for (int i = 0; i < count; ++i) {
@@ -224,6 +239,10 @@ void SeatMapView::loadRoom()
         }
     }
     grid->replace(room->getRowCount(), room->getColumnCount(), std::move(positions));
+    roomInfo->setText(QString("%1 hàng × %2 cột · %3 ghế · %4")
+                          .arg(room->getRowCount()).arg(room->getColumnCount())
+                          .arg(grid->cells.size())
+                          .arg(room->isActive() ? "Đang hoạt động" : "Ngừng hoạt động"));
 }
 
 void SeatMapView::openCell(int row, int column)
@@ -237,14 +256,11 @@ void SeatMapView::openCell(int row, int column)
     }
     const auto pos = grid->cells.find({row, column});
     const bool empty = pos == grid->cells.end();
-    // TODO: BACKEND INTEGRATION — SeatService cannot check historical ticket references.
-    const bool editableLayout = transactionReady && room->getShowtimeCount() == 0;
-    const bool edit = editableLayout && auth.hasPermission(empty ? "SEAT_ADD" : "SEAT_UPDATE");
-    const bool remove = editableLayout && !empty && auth.hasPermission("SEAT_DELETE");
+    const bool edit = transactionReady && auth.hasPermission(empty ? "SEAT_ADD" : "SEAT_UPDATE");
+    const bool remove = transactionReady && !empty && auth.hasPermission("SEAT_DELETE");
     if (empty && !edit) {
         status->setText(!transactionReady ? "Dữ liệu giao dịch chưa sẵn sàng; chỉ được xem sơ đồ ghế." :
-                        editableLayout ? "Bạn chỉ được xem ô trống." :
-                        "Phòng đã có suất chiếu. Đang chờ Service kiểm tra vé.");
+                        "Bạn chỉ được xem ô trống.");
         return;
     }
     const QString id = empty ? rowName(row) + QString("%1").arg(column, 2, 10, QChar('0')) : pos->second.id;
@@ -268,51 +284,78 @@ void SeatMapView::openCell(int row, int column)
     }
     type.setEnabled(edit);
     form.addRow("Loại ghế", &type);
-    if (!editableLayout) {
-        form.addRow(new QLabel(!transactionReady ? "Dữ liệu giao dịch chưa sẵn sàng; không thể sửa ghế." :
-                               "Chờ kiểm tra vé của phòng đã có suất chiếu."));
+    if (!transactionReady) {
+        form.addRow(new QLabel("Dữ liệu giao dịch chưa sẵn sàng; không thể sửa ghế."));
     }
+    QLabel error(&dialog);
+    error.setObjectName("seatFormError");
+    error.setTextFormat(Qt::PlainText);
+    error.setWordWrap(true);
+    form.addRow(&error);
     QDialogButtonBox buttons(QDialogButtonBox::Close);
     if (edit) {
         buttons.addButton(QDialogButtonBox::Ok);
     }
     QPushButton* deleteButton = nullptr;
-    bool deleting = false;
     if (remove) {
         deleteButton = buttons.addButton("Xóa ghế", QDialogButtonBox::DestructiveRole);
+    }
+    form.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    bool changed = false;
+    auto submit = [&](bool deleting) {
+        error.clear();
+        if (!transactionReady || !auth.hasPermission(deleting ? "SEAT_DELETE" :
+                                                      empty ? "SEAT_ADD" : "SEAT_UPDATE")) {
+            error.setText("Bạn không có quyền thao tác hoặc dữ liệu giao dịch chưa sẵn sàng.");
+            return;
+        }
+        try {
+            const auto* currentRoom = rooms.findRoomById(key);
+            if (!currentRoom || row > currentRoom->getRowCount() ||
+                column > currentRoom->getColumnCount()) {
+                error.setText("Phòng hoặc kích thước sơ đồ đã thay đổi. Đóng form để tải lại.");
+                return;
+            }
+            const auto* currentSeat = seats.findSeatById(key, seatId);
+            if (empty ? currentSeat != nullptr :
+                        currentSeat == nullptr || currentSeat->getRow() != row || currentSeat->getColumn() != column) {
+                error.setText("Mã ghế hoặc vị trí đã thay đổi. Đóng form để tải lại.");
+                return;
+            }
+            const auto newType = static_cast<SeatType>(type.currentIndex());
+            if (deleting) {
+                changed = seats.removeSeat(key, seatId);
+            } else if (empty) {
+                auto seat = std::make_unique<Seat>(key, seatId, row, column, newType);
+                changed = seats.addSeat(seat.get());
+                if (changed) {
+                    seat.release();
+                }
+            } else {
+                changed = seats.updateSeat(Seat(key, seatId, row, column, newType));
+            }
+            if (!changed) {
+                error.setText("Service từ chối thao tác. Kiểm tra quyền, sơ đồ phòng, vị trí ghế và lịch sử vé.");
+                return;
+            }
+            dialog.accept();
+        } catch (const std::exception& exception) {
+            error.setText("Không thể cập nhật ghế: " + QString::fromUtf8(exception.what()));
+        }
+    };
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] { submit(false); });
+    if (deleteButton) {
         connect(deleteButton, &QPushButton::clicked, &dialog, [&] {
-            if (QMessageBox::question(&dialog, "Xóa ghế", "Xóa ghế " + id + "?", QMessageBox::Yes | QMessageBox::No,
-                                      QMessageBox::No) == QMessageBox::Yes) {
-                deleting = true;
-                dialog.accept();
+            if (QMessageBox::question(&dialog, "Xóa ghế", "Xóa ghế " + id + "?",
+                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+                submit(true);
             }
         });
     }
-    form.addRow(&buttons);
-    connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted) {
-        return;
-    }
-    const auto* currentRoom = rooms.findRoomById(key);
-    if (!transactionReady || !currentRoom || currentRoom->getShowtimeCount() > 0) {
-        status->setText("Phòng đã thay đổi hoặc đã có suất chiếu. Không thể sửa sơ đồ ghế.");
-        loadRoom();
-        return;
-    }
-    const auto newType = static_cast<SeatType>(type.currentIndex());
-    bool changed = false;
-    if (deleting && remove) {
-        changed = seats.removeSeat(key, seatId);
-    } else if (empty && edit) {
-        auto seat = std::make_unique<Seat>(key, seatId, row, column, newType);
-        changed = seats.addSeat(seat.get());
-        if (changed) {
-            seat.release();
-        }
-    } else if (edit) {
-        changed = seats.updateSeat(Seat(key, seatId, row, column, newType));
-    }
-    CatalogUi::result(status, changed);
+    dialog.exec();
     loadRoom();
+    if (changed) {
+        status->setText("Đã cập nhật sơ đồ ghế trong bộ nhớ. Chưa ghi xuống tệp.");
+    }
 }

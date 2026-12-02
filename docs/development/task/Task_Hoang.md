@@ -16,7 +16,7 @@ Hoàng phụ trách các View độc lập ở Bước 06–11 theo [KeHoachRefa
 |---|---|---|
 | 06 | MovieManagementView | REVIEW: View và `test_catalog.cpp` đã cập nhật; chờ kiểm thử GUI tích hợp và kiểm tra trực quan |
 | 07 | RoomManagementView | REVIEW: View và phần Room trong `test_catalog.cpp` đã cập nhật; chờ test GUI tích hợp và kiểm tra trực quan |
-| 08 | SeatMapView | Chưa hoàn thành |
+| 08 | SeatMapView | REVIEW: View và phần Seat trong `test_catalog.cpp` đã cập nhật; chờ test GUI tích hợp và kiểm tra trực quan |
 | 09 | ShowtimeManagementView | Chưa hoàn thành |
 | 10 | StaffManagementView | Chưa hoàn thành |
 | 11 | MemberManagementView | Chưa hoàn thành |
@@ -27,3 +27,5 @@ Hoàng viết test GUI cho các View được giao và có thể làm song song 
 **Bước 06 (02/12/2026):** Hai file `.cpp` liên quan (`MovieManagementView.cpp`, `test_catalog.cpp`) đã biên dịch thành công; bài `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Chưa chạy được test GUI tích hợp và chưa kiểm tra trực quan vì target GUI còn lỗi build ở các thành phần ngoài phạm vi Hoàng. Nghiệm thu sau khi Kiệt tích hợp các thành phần GUI liên quan; hiện giữ REVIEW.
 
 **Bước 07 (02/12/2026):** `RoomManagementView.h/.cpp` đã refactor và phần Room trong `tests/GUI/test_catalog.cpp` đã cập nhật. `RoomManagementView.cpp` và `test_catalog.cpp` biên dịch thành công; `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**, hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Target GUI tích hợp còn lỗi build ngoài phạm vi Bước 07, nên chưa chạy test GUI hoặc kiểm tra trực quan. Nghiệm thu sau khi tích hợp các thành phần liên quan; hiện giữ REVIEW.
+
+**Bước 08 (02/12/2026):** `SeatMapView.h/.cpp` đã refactor, giữ `SeatGrid`, `QTableView` và delegate; phần Seat trong `tests/GUI/test_catalog.cpp` đã cập nhật. Bỏ điều kiện chặn theo số suất chiếu, giao ràng buộc khóa sơ đồ/lịch sử vé cho SeatService. `SeatMapView.cpp` và `test_catalog.cpp` biên dịch thành công, `git diff --check` sạch. SeatService đạt **43 PASS, 0 FAIL**; hồi quy MovieService **41 PASS, 0 FAIL**, RoomService **43 PASS, 0 FAIL**. Chưa chạy test GUI tích hợp hay kiểm tra trực quan do lỗi API cũ tại `test_navigation.cpp` và `SalesHistoryAdapter.cpp`; chờ phối hợp với Kiệt, giữ REVIEW. `SeatRepository.md` còn nội dung lỗi thời về kiểm tra lịch sử Ticket tại SeatService, xử lý riêng trong phạm vi tài liệu Backend sau.

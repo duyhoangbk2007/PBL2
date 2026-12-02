@@ -599,22 +599,44 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
         grid->model()->rowCount() != 3 || grid->model()->columnCount() != 5) {
         return false;
     }
-    bool showtimeProtected = false;
+    bool showtimeWithoutTicketEditable = false;
     editSeat(grid, 0, 0, [&](QDialog* dialog) {
         auto* type = dialog->findChild<QComboBox*>();
-        showtimeProtected = type && !type->isEnabled() && !button(dialog, "Xóa ghế");
+        showtimeWithoutTicketEditable = type && type->isEnabled() && button(dialog, "Xóa ghế");
         dialog->reject();
     });
-    if (!showtimeProtected) { return false; }
+    if (!showtimeWithoutTicketEditable) { return false; }
     picker->setCurrentIndex(picker->findData("ROM0001"));
     QApplication::processEvents();
     if (grid->model()->rowCount() != 5 || grid->model()->columnCount() != 8 ||
         !grid->viewport()->rect().intersects(grid->visualRect(grid->model()->index(0, 7))) || !snapshot(window, "ghe")) {
         return false;
     }
+    auto* roomInfo = view->findChild<QLabel*>("seatRoomInfo");
+    if (!roomInfo || !roomInfo->text().contains("5 hàng × 8 cột") ||
+        !roomInfo->text().contains("6 ghế") || !roomInfo->text().contains("Đang hoạt động")) {
+        return false;
+    }
+    bool rejectedSeatKeptOpen = false;
+    editSeat(grid, 0, 3, [&](QDialog* dialog) {
+        auto blocker = std::make_unique<Seat>("ROM0001", "OTHER", 1, 4, SeatType::STANDARD);
+        const bool blocked = context.seats.addSeat(blocker.get());
+        if (blocked) { blocker.release(); }
+        auto* type = dialog->findChild<QComboBox*>();
+        type->setCurrentText("VIP");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        auto* error = dialog->findChild<QLabel*>("seatFormError");
+        rejectedSeatKeptOpen = blocked && dialog->isVisible() && error && !error->text().isEmpty() &&
+                               type->currentText() == "VIP";
+        dialog->reject();
+    });
+    if (!rejectedSeatKeptOpen || !context.seats.removeSeat("ROM0001", "OTHER") ||
+        grid->model()->index(0, 3).data() != "+") {
+        return false;
+    }
     auto setType = [](QDialog* dialog) {
         dialog->findChild<QComboBox*>()->setCurrentText("COUPLE");
-        dialog->accept();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     };
     editSeat(grid, 0, 3, setType);
     const auto* added = context.seats.findSeatById("ROM0001", "A04");
@@ -657,13 +679,14 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
     const auto format = QString("yyyy-MM-dd'T'HH:mm:ss");
     bool showAdded = false;
     editSeat(newGrid, 0, 0, [&](QDialog* dialog) {
-        Showtime show("", "MOV0001", "ROM0003", start.toString(format).toStdString(),
-                      start.addSecs(105 * 60).toString(format).toStdString(), ShowtimeStatus::SCHEDULED);
-        showAdded = context.showtimes.addShowtime(&show);
-        dialog->accept();
+        auto show = std::make_unique<Showtime>("", "MOV0001", "ROM0003", start.toString(format).toStdString(),
+                                              start.addSecs(105 * 60).toString(format).toStdString(), ShowtimeStatus::SCHEDULED);
+        showAdded = context.showtimes.addShowtime(show.get());
+        if (showAdded) { show.release(); }
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });
-    return showAdded && !context.seats.findSeatById("ROM0003", "A01") &&
-        newGrid->model()->index(0, 0).data() == "+";
+    return showAdded && context.seats.findSeatById("ROM0003", "A01") &&
+        newGrid->model()->index(0, 0).data() == "A01";
 }
 
 bool testReadOnlyCatalog(MainWindow& window)

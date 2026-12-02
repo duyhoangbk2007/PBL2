@@ -21,7 +21,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 05 | CatalogView và thành phần chung | Kiệt | TODO |
 | 06 | MovieManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 07 | RoomManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
-| 08 | SeatMapView | Hoàng | TODO |
+| 08 | SeatMapView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 09 | ShowtimeManagementView | Hoàng | TODO |
 | 10 | StaffManagementView | Hoàng | TODO |
 | 11 | MemberManagementView | Hoàng | TODO |
@@ -78,9 +78,12 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 **Trạng thái Bước 07: REVIEW (02/12/2026).** `RoomManagementView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng. `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**; hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Target `pbl2_gui` và `test_gui_navigation` vẫn build thất bại do API cũ ở các thành phần GUI ngoài phạm vi Bước 07, nên chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan. Chỉ nghiệm thu hoàn toàn sau khi tích hợp các thành phần liên quan và chạy các kiểm tra còn thiếu; chưa đánh dấu DONE.
 
 ### 08 – SeatMapView
-- [ ] Hàng/cột, ô rỗng, STANDARD/VIP/COUPLE; ghế đôi một mã/một vé; add đúng ownership, sửa loại, xóa theo roomId + seatId.
-- [ ] Giao kiểm tra khóa sơ đồ/lịch sử vé cho SeatService, không sao chép helper private.
+- [x] Đã refactor `SeatMapView.h/.cpp` và phần Seat trong `tests/GUI/test_catalog.cpp`; giữ `SeatGrid`, `QTableView`, delegate, bổ sung thông tin phòng và hướng dẫn theo wireframe. Hàng/cột, ô rỗng, STANDARD/VIP/COUPLE; ghế đôi một mã/một vị trí logic; thêm đúng ownership, sửa loại và xóa theo roomId + seatId.
+- [x] Bỏ điều kiện khóa theo số suất chiếu và TODO cũ; giao kiểm tra khóa sơ đồ/lịch sử vé cho SeatService, không sao chép helper private. Dialog giữ dữ liệu khi Service từ chối hoặc ném exception.
+- [ ] Chạy test GUI tích hợp và kiểm tra trực quan sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: trùng mã/vị trí, ngoài phòng, lịch sử vé, sơ đồ khóa, quyền và refresh.
+
+**Trạng thái Bước 08: REVIEW (02/12/2026).** `SeatMapView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng; `git diff --check` sạch. `tests/test_seat_service.cpp` đạt **43 PASS, 0 FAIL**; hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL** và `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**. Chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan: `test_gui_navigation` lỗi API `isAdmin()`/`isStaff()` cũ tại `test_navigation.cpp`; `pbl2_gui` lỗi API quyền và kiểu `Invoice*` tại `SalesHistoryAdapter.cpp`. Các lỗi này ngoài phạm vi Bước 08 và cần phối hợp Kiệt khi tích hợp; chưa đánh dấu DONE. `SeatRepository.md` còn nội dung lỗi thời về trạng thái kiểm tra lịch sử Ticket tại SeatService, ghi nhận để rà soát tài liệu Backend riêng sau, không sửa trong bước này.
 
 ### 09 – ShowtimeManagementView
 - [ ] Danh sách/lọc, thêm/sửa/hủy/xóa; phim/phòng qua Service có quyền đọc; giờ kết thúc theo thời lượng, Service quyết định hợp lệ.

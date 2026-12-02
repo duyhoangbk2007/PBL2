@@ -163,6 +163,8 @@ Mỗi Service đi theo thứ tự rà soát → thiết kế → CHỐT MARKDOWN
 
 **Tiến độ GUI Bước 07 – RoomManagementView (REVIEW, 02/12/2026):** Đã refactor View và cập nhật phần Room trong `tests/GUI/test_catalog.cpp`; `RoomManagementView.cpp` và `test_catalog.cpp` biên dịch thành công. `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**; hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Target GUI tích hợp vẫn lỗi build ngoài phạm vi Bước 07, nên chưa chạy test GUI tích hợp hoặc kiểm tra trực quan. Nghiệm thu hoàn toàn sau khi tích hợp các thành phần liên quan; chưa đánh dấu DONE. Chi tiết tại [KeHoachRefactorUI.md](../src(docs)/gui/KeHoachRefactorUI.md).
 
+**Tiến độ GUI Bước 08 – SeatMapView (REVIEW, 02/12/2026):** Đã refactor View, giữ `SeatGrid`/`QTableView`/delegate và cập nhật phần Seat trong `tests/GUI/test_catalog.cpp`. Bỏ chặn theo số suất chiếu; SeatService quyết định khóa sơ đồ và lịch sử vé. `SeatMapView.cpp` và `test_catalog.cpp` biên dịch thành công, `git diff --check` sạch. SeatService đạt **43 PASS, 0 FAIL**; hồi quy MovieService **41 PASS, 0 FAIL**, RoomService **43 PASS, 0 FAIL**. Chưa chạy test GUI tích hợp hoặc kiểm tra trực quan do API cũ tại `test_navigation.cpp` và `SalesHistoryAdapter.cpp`; chờ phối hợp tích hợp, chưa đánh dấu DONE. Nội dung lỗi thời về lịch sử Ticket trong `SeatRepository.md` được ghi nhận để xử lý tài liệu Backend riêng. Chi tiết tại [KeHoachRefactorUI.md](../src(docs)/gui/KeHoachRefactorUI.md).
+
 - [ ] Rà soát Business – UI Contract.
 - [ ] Thống nhất API giữa Hoàng và Kiệt.
 - [ ] Kết nối giao diện Qt với các Business Service.

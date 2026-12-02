@@ -28,6 +28,8 @@ Bước 13 gồm 13A và 13B nhưng vẫn là **một bước**; kế hoạch c�
 
 **Phối hợp Bước 07 (REVIEW, 02/12/2026):** Hoàng đã refactor `RoomManagementView.h/.cpp` và cập nhật phần Room trong `tests/GUI/test_catalog.cpp`. Hai file `.cpp` biên dịch thành công; RoomService đạt **43 PASS, 0 FAIL**, hồi quy MovieService đạt **41 PASS, 0 FAIL**. Các lỗi build GUI ngoài phạm vi Bước 07 cần được xử lý khi tích hợp với phần Kiệt phụ trách; sau đó chạy test GUI và kiểm tra trực quan trước khi nghiệm thu. Chưa đánh dấu DONE.
 
+**Phối hợp Bước 08 (REVIEW, 02/12/2026):** Hoàng đã refactor `SeatMapView.h/.cpp`, giữ `SeatGrid`/`QTableView`/delegate và cập nhật phần Seat trong `tests/GUI/test_catalog.cpp`. Bỏ chặn theo số suất chiếu, để SeatService kiểm tra khóa sơ đồ và lịch sử vé. `SeatMapView.cpp` và `test_catalog.cpp` biên dịch thành công; `git diff --check` sạch. SeatService đạt **43 PASS, 0 FAIL**; hồi quy MovieService **41 PASS, 0 FAIL**, RoomService **43 PASS, 0 FAIL**. Kiệt phối hợp xử lý lỗi API cũ tại `test_navigation.cpp` và `SalesHistoryAdapter.cpp` trong phạm vi tích hợp GUI; sau đó chạy test GUI và kiểm tra trực quan. Chưa đánh dấu DONE. Nội dung lỗi thời tại `SeatRepository.md` được ghi nhận cho đợt rà soát Backend riêng.
+
 ## 3. Git và phối hợp
 
 Nhánh tích hợp chung: `refactor/ui`. Checkout Bước 06 đã xác nhận Hoàng đang làm việc trên `refactor/hoang-ui`; nhánh `refactor/kiet-ui` và commit nền chung cần đối chiếu khi tích hợp. Mỗi người chỉ sửa phạm vi được giao, đồng bộ nhánh có kiểm tra xung đột, review code/test/tài liệu trước khi merge vào nhánh tích hợp; không làm việc trực tiếp trên `main`. Trạng thái bước và kết quả test thực tế được cập nhật trong [KeHoachRefactorUI.md](../src(docs)/gui/KeHoachRefactorUI.md).
