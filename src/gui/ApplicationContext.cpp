@@ -5,6 +5,7 @@
 #include <QStringList>
 #include <exception>
 #include <functional>
+#include <utility>
 #include <vector>
 
 ApplicationContext::ApplicationContext(
@@ -246,4 +247,20 @@ QString ApplicationContext::saveAll()
 void ApplicationContext::blockSaving()
 {
     savingBlocked = true;
+    if (writeBlockedHandler) {
+        writeBlockedHandler();
+    }
+}
+
+bool ApplicationContext::isSavingBlocked() const
+{
+    return savingBlocked;
+}
+
+void ApplicationContext::setWriteBlockedHandler(std::function<void()> handler)
+{
+    writeBlockedHandler = std::move(handler);
+    if (savingBlocked && writeBlockedHandler) {
+        writeBlockedHandler();
+    }
 }

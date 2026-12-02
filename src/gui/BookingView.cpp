@@ -801,12 +801,13 @@ void BookingView::setStep(int step)
               (step < 3 || (age->isChecked() && cash->isChecked() &&
                             (!student->isVisible() || student->isChecked())));
 
-    next->setEnabled(dataReady && canContinue && !bookingInProgress && !bookingStorageError);
+    next->setEnabled(dataReady && canContinue && !bookingInProgress && !bookingStorageError &&
+                     !ctx.isSavingBlocked());
 }
 
 void BookingView::advance()
 {
-    if (bookingInProgress || bookingStorageError) {
+    if (bookingInProgress || bookingStorageError || ctx.isSavingBlocked()) {
         return;
     }
     if (!ctx.catalogError.isEmpty() ||
@@ -980,7 +981,7 @@ void BookingView::advance()
         notice->setText("Giao dịch gặp lỗi không xác định. Đã khóa bán vé và lưu dữ liệu; cần đối soát hóa đơn và vé.");
         next->setEnabled(false);
     }
-    if (bookingStorageError) { return; }
+    if (bookingStorageError || ctx.isSavingBlocked()) { return; }
     bookingInProgress = false;
     if (!success || invoiceId.empty()) {
         bookingStorageError = true;

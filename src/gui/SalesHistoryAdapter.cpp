@@ -141,6 +141,21 @@ InvoiceResult history(InvoiceService& service, const AuthService& auth, const In
             if (filter.period.contains(item.created) && matches(item.id, filter.code) &&
                 matches(item.movie, filter.movie) &&
                 matches(item.show, filter.show)) {
+                for (const ::Ticket* ticket : service.getInvoiceTickets(record->getInvoiceId())) {
+                    if (!ticket || !ticket->getSeat()) {
+                        throw std::runtime_error("Du lieu ve hoa don khong hop le");
+                    }
+                    item.tickets.append({QString::fromStdString(ticket->getTicketId()),
+                        QString::fromStdString(ticket->getSeat()->getSeatId()),
+                        ticket->getSeat()->getSeatType() == SeatType::COUPLE ? "COUPLE" :
+                            ticket->getSeat()->getSeatType() == SeatType::VIP ? "VIP" : "STANDARD",
+                        ticket->getTicketType() == TicketType::STUDENT ? "STUDENT" : "REGULAR",
+                        ticket->getStatus() == TicketStatus::SOLD ? "SOLD" : "CANCELLED",
+                        ticket->getBasePrice(), ticket->getDiscountAmount(), ticket->getPaidAmount(),
+                        QString::fromStdString(ticket->getCancelledAt()),
+                        QString::fromStdString(ticket->getCancelledBy()),
+                        QString::fromStdString(ticket->getCancelReason()), ticket->getRefundAmount(), false, 0});
+                }
                 result.invoices.append(item);
             }
         }
@@ -157,7 +172,7 @@ InvoiceResult cancellationLookup(const AuthService& auth, const QString& code, b
     if (!auth.hasPermission("TICKET_CANCEL")) {
         return {denied(), {}};
     }
-    return {{State::NotImplemented, "Chưa có API tra cứu vé và xem trước tiền hoàn; thao tác hủy đang bị khóa."}, {}};
+    return {{State::NotImplemented, "Tra vé và xem trước hoàn tiền thực hiện qua BookingService tại TicketCancellationView."}, {}};
 }
 
 InvoiceResult cancellationLookup(InvoiceService& service, const AuthService& auth, const QString& code, bool preview)
@@ -166,10 +181,10 @@ InvoiceResult cancellationLookup(InvoiceService& service, const AuthService& aut
     if (!auth.hasPermission("TICKET_CANCEL")) { return {denied(), {}}; }
     const QString key = code.trimmed();
     if (key.isEmpty()) {
-        return {{State::NotImplemented, "Nhập mã hóa đơn để xem tóm tắt nếu có quyền đọc. Tra cứu vé và hủy đang BLOCKED: thiếu API Service."}, {}};
+        return {{State::NotImplemented, "Tra mã vé bằng BookingService::previewCancellation() tại TicketCancellationView."}, {}};
     }
     if (!key.startsWith("INV", Qt::CaseInsensitive)) {
-        return {{State::NotImplemented, "Không thể tra cứu mã vé qua Service hiện tại. Hủy vé đang BLOCKED."}, {}};
+        return {{State::NotImplemented, "Tra mã vé bằng BookingService::previewCancellation() tại TicketCancellationView."}, {}};
     }
     try {
         const auto result = history(service, auth, {{}, key, {}, {}, {}}, false);
@@ -178,7 +193,7 @@ InvoiceResult cancellationLookup(InvoiceService& service, const AuthService& aut
             return {{State::Available, "Không tìm thấy hóa đơn."}, {}};
         }
         InvoiceResult visible = result;
-        visible.status.message = "Chỉ xem tóm tắt hóa đơn. Danh sách vé, điều kiện hủy và tiền hoàn đang BLOCKED: thiếu API đọc hợp lệ.";
+        visible.status.message = "Đây là tóm tắt hóa đơn; tra mã vé và xem trước hoàn tiền tại TicketCancellationView.";
         return visible;
     } catch (const std::exception& error) {
         return {{State::Error, QString::fromUtf8(error.what())}, {}};
@@ -228,7 +243,7 @@ Report report(ReportService& service, const AuthService& auth, const Period& per
     try {
         const std::string from = period.from.toString(Qt::ISODate).toStdString();
         const std::string until = period.until.toString(Qt::ISODate).toStdString();
-        Report result{{State::Available, "Số vé theo từng phim chưa có API trong ReportService; cột này hiển thị —."}};
+        Report result{{State::Available, {}}};
         result.sold = service.getTotalSales(from, until);
         result.refunded = service.getTotalRefund(from, until);
         result.net = service.getActualRevenue(from, until);
@@ -249,7 +264,8 @@ Report report(ReportService& service, const AuthService& auth, const Period& per
         for (const Movie* movie : service.getTopMovies(from, until, std::numeric_limits<int>::max())) {
             if (!movie) { throw std::runtime_error("Du lieu phim bao cao khong hop le"); }
             result.movies.append({QString::fromStdString(movie->getTitle()),
-                service.getMovieRevenue(movie->getMovieId(), from, until), -1});
+                service.getMovieRevenue(movie->getMovieId(), from, until),
+                service.getMovieSoldTicketCount(movie->getMovieId(), from, until)});
         }
         return result;
     } catch (const std::exception& error) {

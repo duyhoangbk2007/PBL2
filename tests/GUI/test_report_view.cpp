@@ -65,9 +65,9 @@ int main(int argc, char* argv[])
           yesterday.refunded == 0 && yesterday.net == 150000 && yesterday.issued == 2 &&
           yesterday.cancelled == 0, "Sales and ticket counts use Service interval APIs");
     check(yesterday.movies.size() == 2 && yesterday.movies[0].amount == 75000 &&
-          yesterday.movies[1].amount == 75000 && yesterday.movies[0].tickets == -1 &&
+          yesterday.movies[1].amount == 75000 && yesterday.movies[0].tickets == 1 &&
           yesterday.movies[0].label == QString::fromUtf8("Mùa hè bên biển"),
-          "Movie ranking handles revenue tie and unsupported per-movie count");
+          "Movie ranking handles revenue tie and Service per-movie count");
     auto monthly = SalesHistory::report(context.reports, context.auth,
         {today.addDays(-90).startOfDay(), today.addDays(1).startOfDay()}, false);
     check(monthly.status.state == SalesHistory::State::Available && monthly.daily.size() >= 3 &&
@@ -102,6 +102,15 @@ int main(int argc, char* argv[])
           "ReportView displays negative revenue and cancelled count");
     check(tables.size() == 2 && tables[0]->rowCount() == 1 && tables[1]->rowCount() == 0,
           "ReportView plots service totals without fake movie rows");
+    from->setDate(today.addDays(-1));
+    to->setDate(today.addDays(-1));
+    for (auto* button : view.findChildren<QPushButton*>()) {
+        if (button->text() == "Áp dụng") { button->click(); break; }
+    }
+    app.processEvents();
+    check(tables[1]->rowCount() == 2 && tables[1]->item(0, 3)->text() == "1",
+          "Movie table shows Service SOLD count for the same interval as revenue");
+    to->setDate(today);
     from->setDate(today.addDays(1));
     for (auto* button : view.findChildren<QPushButton*>()) {
         if (button->text() == "Áp dụng") { button->click(); break; }

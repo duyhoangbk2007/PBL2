@@ -14,6 +14,7 @@ class MainWindow : public QMainWindow
 {
 public:
     MainWindow(ApplicationContext& context, const QString& startupError, QWidget* parent = nullptr);
+    ~MainWindow() override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;

@@ -150,6 +150,8 @@ Trạng thái có thể sử dụng:
 
 **Cập nhật G03 ReportService (02/12/2026):** `getMovieSoldTicketCount()` đã triển khai khớp Markdown CHỐT; ReportService **62 PASS, 0 FAIL, TOTAL 62** gồm 46 test cũ và 16 test G03. Hồi quy **11/11 Service: 528 PASS, 0 FAIL, TOTAL 528**, mọi exit code 0. Test ReportService dùng fake Repository; chưa kiểm thử tích hợp Repository thực, tràn `int` hoặc mọi dạng liên kết sai. ReportView chưa tích hợp API mới; Bước 13B vẫn REVIEW, chưa DONE.
 
+**Cập nhật GUI G01–G03 và G05 (02/12/2026):** InvoiceHistoryView đã hiển thị chi tiết vé qua InvoiceService; TicketCancellationView đã tra vé, preview và hủy qua BookingService; ReportView đã lấy số vé theo phim qua ReportService. Test GUI liên quan: Invoice **16/16**, Cancellation **25/25**, Report **16/16**, Booking **23/23**, ApplicationContext **18/18** PASS; CTest **9/9 PASS, exit 0**. Hồi quy Backend chạy lại **11/11 Service: 528 PASS, 0 FAIL, TOTAL 528**, mọi exit code 0. G05 đã chặn lưu và khóa trang thao tác ngay khi giao dịch ném exception, nhưng chưa mô phỏng rollback thất bại qua GUI hoặc khôi phục TXT sau ghi nhiều file. Target `pbl2_gui` **FAIL, exit 1** do `StaffManagementView.cpp:123` gọi `StaffService::deactivateStaff()` không tồn tại (phạm vi Hoàng). Chưa kiểm tra trực quan ứng dụng đầy đủ, refresh liên màn hình; các bước GUI liên quan giữ REVIEW.
+
 Mỗi Service đi theo thứ tự rà soát → thiết kế → CHỐT MARKDOWN → code → test → cập nhật tiến độ; đối chiếu quy tắc nghiệp vụ và quy ước code trong `AGENTS.md`. Các phần phụ thuộc Repository chưa refactor, chưa kiểm thử được thực hiện sau khi dependency sẵn sàng, không đánh dấu hoàn thành trước.
 
 ### Giai đoạn 04 – Hoàn thiện Backend

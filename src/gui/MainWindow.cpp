@@ -138,6 +138,12 @@ MainWindow::MainWindow(ApplicationContext& context, const QString& startupError,
 
     setCentralWidget(screens);
     screens->addWidget(login);
+    context.setWriteBlockedHandler([this] {
+        if (pages) {
+            pages->setEnabled(false);
+            currentTitle->setText("Giao dịch lỗi — đã khóa mọi thao tác ghi và lưu; cần đối soát dữ liệu.");
+        }
+    });
     connect(login, &LoginView::authenticated, this, &MainWindow::openSession);
     auto* sessionTimer = new QTimer(this);
     connect(sessionTimer, &QTimer::timeout, this, [this] {
@@ -146,6 +152,11 @@ MainWindow::MainWindow(ApplicationContext& context, const QString& startupError,
         }
     });
     sessionTimer->start(1000);
+}
+
+MainWindow::~MainWindow()
+{
+    context.setWriteBlockedHandler({});
 }
 
 void MainWindow::closeEvent(QCloseEvent* event)
@@ -184,6 +195,10 @@ void MainWindow::openSession()
     main->addWidget(pages, 1);
     row->addLayout(main, 1);
     screens->setCurrentWidget(shell);
+    if (context.isSavingBlocked()) {
+        pages->setEnabled(false);
+        currentTitle->setText("Giao dịch lỗi — đã khóa mọi thao tác ghi và lưu; cần đối soát dữ liệu.");
+    }
 }
 
 void MainWindow::closeSession()
@@ -309,7 +324,7 @@ QWidget* MainWindow::createSidebar()
         } else if (page.permission == "INVOICE_VIEW_OWN") {
             content = new InvoiceHistoryView(context.invoices, auth);
         } else if (page.permission == "TICKET_CANCEL") {
-            content = new TicketCancellationView(context.booking, context.invoices, auth);
+            content = new TicketCancellationView(context.booking, context.invoices, auth, &context);
         } else if (page.permission == "REPORT_VIEW") {
             content = new ReportView(context.reports, auth);
         } else if (page.permission == "TICKET_SELL") {

@@ -92,17 +92,18 @@ int main(int argc, char* argv[])
     button(all, "Xóa bộ lọc")->click();
 
     table->selectRow(0);
-    bool sawGap = false;
+    bool sawTickets = false;
     QTimer::singleShot(0, [&] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         if (!dialog) { return; }
-        for (auto* label : dialog->findChildren<QLabel*>()) {
-            sawGap |= label->text().contains("API đọc vé const");
-        }
+        auto* details = dialog->findChild<QTableWidget*>("invoiceTicketDetails");
+        sawTickets = details && details->rowCount() == 2 &&
+            details->item(0, 0)->text() == "TKT0001" &&
+            details->item(1, 4)->text() == "CANCELLED";
         dialog->reject();
     });
     button(all, "Xem chi tiết")->click();
-    check(sawGap, "Detail shows verified totals and explicit ticket API gap");
+    check(sawTickets, "Detail shows SOLD and CANCELLED tickets through InvoiceService");
 
     context.auth.logout();
     check(context.auth.login("owner", "pass123"), "Custom OWN permission logs in");
@@ -111,6 +112,17 @@ int main(int argc, char* argv[])
     auto* ownTable = own.findChild<QTableWidget*>();
     check(ownTable->rowCount() == 1 && ownTable->item(0, 0)->text() == "INV0001",
           "OWN lists only today's own invoice even for ADMIN role");
+    ownTable->selectRow(0);
+    bool ownTickets = false;
+    QTimer::singleShot(0, [&] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog) { return; }
+        auto* details = dialog->findChild<QTableWidget*>("invoiceTicketDetails");
+        ownTickets = details && details->rowCount() == 2;
+        dialog->reject();
+    });
+    button(own, "Xem chi tiết")->click();
+    check(ownTickets, "OWN can read only own invoice ticket details");
     own.findChild<QLineEdit*>("invoiceCode")->setText("INV0002");
     button(own, "Tra cứu")->click();
     check(ownTable->rowCount() == 0, "OWN cannot read another employee's invoice");

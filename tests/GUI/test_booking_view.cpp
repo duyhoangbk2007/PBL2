@@ -168,6 +168,12 @@ int main(int argc, char* argv[])
     view.refresh();
     check(movies->count() == 1 && !button(view, "Tiếp tục →")->isEnabled(),
           "Logged-out user cannot continue booking");
+    check(ctx.auth.login("cashier", "pass123"), "Seller can reopen booking session");
+    view.refresh();
+    ctx.blockSaving();
+    view.refresh();
+    check(!button(view, "Tiếp tục →")->isEnabled() && !ctx.saveAll().isEmpty(),
+          "Suspect RAM blocks booking and saveAll");
     cout << "Passed: " << passed << "\nFailed: " << failed << "\nTotal: " << passed + failed << '\n';
     return failed == 0 ? 0 : 1;
 }

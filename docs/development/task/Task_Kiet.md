@@ -16,12 +16,12 @@ Yêu cầu kỹ thuật và nghiệm thu theo [KeHoachRefactorUI.md](../../src(d
 |---|---|---|
 | 01 | Khôi phục GUI B13 | DONE theo báo cáo khôi phục |
 | 02 | Chốt tài liệu và Contract | DONE |
-| 03 | ApplicationContext, CMake, main | REVIEW: Context 17/17 PASS, BookingService 33/33 PASS, CTest 2/2; `pbl2_gui` chưa build thành công |
+| 03 | ApplicationContext, CMake, main | REVIEW: Context 18/18 PASS, Backend BookingService 56/56 PASS; `pbl2_gui` chưa build thành công |
 | 04 | Auth, LoginView, MainWindow | REVIEW: LoginView 7/7 PASS; MainWindow biên dịch, chưa kiểm thử tương tác vì `pbl2_gui` còn lỗi View khác |
 | 05 | Catalog và thành phần chung | REVIEW: Catalog 13/13 PASS, CTest 4/4; chưa nghiệm thu GUI đầy đủ |
 | 12 | PricingManagementView | REVIEW: 16/16 PASS; GUI đầy đủ còn lỗi View khác |
-| 13A/13B | Lịch sử hóa đơn và báo cáo; cùng thuộc Bước 13 | 13A REVIEW: 15/15 PASS, Backend G01 đã có nhưng GUI chưa tích hợp chi tiết vé; 13B REVIEW: 15/15 PASS, Backend G03 đã có nhưng GUI chưa tích hợp số vé theo phim |
-| 14–15 | Booking và hủy vé | 14 REVIEW: 21/21 PASS; 15 BLOCKED ở GUI: Backend G02 đã có, View chưa tích hợp, test GUI cũ 18/18 PASS |
+| 13A/13B | Lịch sử hóa đơn và báo cáo; cùng thuộc Bước 13 | 13A REVIEW: G01 GUI 16/16 PASS; 13B REVIEW: G03 GUI 16/16 PASS; ứng dụng đầy đủ chưa build |
+| 14–15 | Booking và hủy vé | 14 REVIEW: 23/23 PASS; 15 REVIEW: G02 GUI 25/25 PASS, rollback lỗi và ứng dụng đầy đủ chưa kiểm chứng |
 | 16 | Kiểm thử tích hợp cùng Hoàng | Chưa hoàn thành |
 
 Kiệt và Hoàng triển khai song song các View độc lập trên nhánh riêng từ cùng commit nền của `refactor/ui`. Kiệt phối hợp Contract, review và tích hợp; thống nhất trước khi thay đổi API hoặc thành phần dùng chung. Không tự sửa Backend để làm GUI biên dịch.
@@ -45,3 +45,5 @@ Ngày 01/12/2026: Bước 15 đã bỏ DEMO và đường hủy dựa trên dữ
 Ngày 02/12/2026: Backend G02 đã triển khai `previewCancellation()`/`CancellationSummary` khớp Markdown; BookingService **56/56 PASS** (33 cũ + 23 mới), hồi quy 11 Service **512/512 PASS**, mọi exit code 0. Test dùng Repository thật trong fixture tạm và proxy; chưa mô phỏng mọi dạng liên kết sai. G05 rollback lỗi chưa xử lý; TicketCancellationView chưa tích hợp API, chưa kiểm thử luồng hủy vé qua GUI. Bước 15 tiếp tục **BLOCKED ở GUI**, chưa DONE.
 
 Ngày 02/12/2026: Backend G03 đã triển khai `ReportService::getMovieSoldTicketCount()` khớp Markdown CHỐT; ReportService **62/62 PASS** (46 cũ + 16 mới), hồi quy **11/11 Service: 528 PASS, 0 FAIL**, mọi exit code 0. Test ReportService dùng fake Repository; chưa kiểm thử tích hợp Repository thực, tràn `int` hoặc mọi dạng liên kết sai. ReportView chưa tích hợp API mới; Bước 13B tiếp tục **REVIEW**, chưa DONE.
+
+Ngày 02/12/2026: GUI G01–G03 đã nối ba API mới: InvoiceHistoryView hiện vé SOLD/CANCELLED theo OWN/ALL; TicketCancellationView preview, xác nhận và hủy trong RAM; ReportView lấy số vé SOLD theo phim từ Service. Test riêng Invoice **16/16**, Cancellation **25/25**, Report **16/16**, Booking **23/23**, Context **18/18** PASS; CTest liên quan **9/9 PASS, exit 0**. Hồi quy **11/11 Service: 528 PASS, 0 FAIL**, mọi exit code 0. G05 chặn `saveAll()` và khóa trang thao tác ngay khi giao dịch ném exception; chưa mô phỏng rollback thất bại qua GUI. `pbl2_gui` **FAIL, exit 1** tại `StaffManagementView.cpp:123` của Hoàng (`deactivateStaff()` không có trong StaffService); cần Hoàng sửa View theo API hiện hành. Chưa kiểm thử ứng dụng đầy đủ, refresh liên màn hình hoặc giao diện desktop; giữ Bước 03–05, 13A/B, 14–15 **REVIEW**, G05 chưa DONE.

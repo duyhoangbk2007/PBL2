@@ -25,6 +25,7 @@
 #include "../data_access/TicketRepository.h"
 
 #include <QString>
+#include <functional>
 
 class ApplicationContext
 {
@@ -43,6 +44,7 @@ private:
     TicketRepository ticketRepo;
     bool loadAttempted = false;
     bool savingBlocked = false;
+    std::function<void()> writeBlockedHandler;
 
 public:
     explicit ApplicationContext(const QString& dataDirectory);
@@ -51,6 +53,8 @@ public:
     // Empty on success; otherwise describes the file that blocked saving.
     QString saveAll();
     void blockSaving();
+    bool isSavingBlocked() const;
+    void setWriteBlockedHandler(std::function<void()> handler);
 
     AuthService auth;
     MovieService movies;

@@ -51,16 +51,18 @@ int main(int argc, char* argv[])
                    "SHW0002|MOV0002|ROM0002|" + past + "T10:00:00|" + past + "T12:00:00|SCHEDULED\n");
     ready &= write(data.filePath("invoices.txt"),
                    "INV0001|SHW0001|USR0001||" + created + "T09:00:00|75000\n"
-                   "INV0002|SHW0002|USR0001||" + created + "T09:00:00|75000\n");
+                   "INV0002|SHW0002|USR0001||" + created + "T09:00:00|75000\n"
+                   "INV0003|SHW0001|USR0001||" + created + "T09:00:00|75000\n");
     ready &= write(data.filePath("tickets.txt"),
                    "TKT0001|INV0001|SHW0001|A01|REGULAR|75000|0|75000|0|SOLD||||0\n"
-                   "TKT0002|INV0002|SHW0002|A02|REGULAR|75000|0|75000|0|SOLD||||0\n");
+                   "TKT0002|INV0002|SHW0002|A02|REGULAR|75000|0|75000|0|SOLD||||0\n"
+                   "TKT0003|INV0003|SHW0001|A02|REGULAR|75000|0|75000|0|SOLD||||0\n");
     if (!ready) { return 2; }
     const QByteArray before = read(data.filePath("tickets.txt"));
     ApplicationContext ctx(data.path());
     check(ctx.load().isEmpty() && ctx.transactionError.isEmpty(), "Cancellation fixture loads");
     check(ctx.auth.login("staff", "pass123"), "Custom TICKET_CANCEL user logs in");
-    TicketCancellationView view(ctx.booking, ctx.invoices, ctx.auth);
+    TicketCancellationView view(ctx.booking, ctx.invoices, ctx.auth, &ctx);
     view.resize(850, 540);
     view.show();
     auto* query = view.findChild<QLineEdit*>("cancellationCode");
@@ -68,20 +70,28 @@ int main(int argc, char* argv[])
     auto* submit = view.findChild<QPushButton*>("cancellationSubmit");
     auto* status = view.findChild<QLabel*>("catalogStatus");
     auto* summary = view.findChild<QLabel*>("cancellationInvoiceInfo");
-    check(query && reason && submit && status && summary && !submit->isEnabled() && !reason->isEnabled(),
-          "GUI exposes safe blocked state until ticket read API exists");
+    check(query && reason && submit && status && summary && !submit->isEnabled() && reason->isEnabled(),
+          "Cancellation controls require a verified preview");
     if (!query || !submit || !status || !summary) { return 2; }
     query->setText("TKT0001");
-    check(status->text().contains("BLOCKED") && summary->text().isEmpty() && !submit->isEnabled(),
-          "Ticket code is not falsely resolved from repository or demo data");
-    query->setText("INV0001");
-    check(summary->text().contains("INV0001") && status->text().contains("BLOCKED"),
-          "Invoice summary is read through InvoiceService without ticket details");
-    query->setText("INV9999");
-    check(summary->text().isEmpty() && status->text().contains("Không tìm thấy"),
-          "Missing invoice is reported without fake ticket rows");
+    check(summary->text().contains("TKT0001") && summary->text().contains("75") && !submit->isEnabled(),
+          "Preview shows ticket and refund from BookingService");
+    reason->setPlainText("Doi lich");
+    check(!submit->isEnabled(), "Refund confirmation is required");
+    auto* confirmed = view.findChild<QCheckBox*>("cancellationRefundConfirmed");
+    confirmed->setChecked(true);
+    check(submit->isEnabled(), "Valid preview, reason and confirmation enable cancellation");
+    reason->setPlainText("Invalid|reason");
+    check(!submit->isEnabled(), "Invalid TXT delimiter in reason cannot be submitted");
+    reason->setPlainText("Doi lich");
+    query->setText("TKT9999");
+    check(summary->text().isEmpty() && status->text().contains("Không tìm thấy") && !submit->isEnabled(),
+          "Unknown ticket clears stale preview");
+    query->setText("TKT0002");
+    check(summary->text().contains("TKT0002") && !submit->isEnabled(),
+          "Started showtime cannot be cancelled");
     check(read(data.filePath("tickets.txt")) == before,
-          "Blocked GUI does not mutate RAM or TXT");
+          "Preview does not write TXT");
 
     check(!ctx.booking.cancelTicket("TKT9999", "Doi lich", true),
           "BookingService rejects nonexistent ticket");
@@ -91,17 +101,19 @@ int main(int argc, char* argv[])
           "BookingService rejects invalid reason");
     check(!ctx.booking.cancelTicket("TKT0002", "Doi lich", true),
           "BookingService rejects showtime already started");
-    check(ctx.booking.cancelTicket("TKT0001", "Doi lich", true),
-          "BookingService cancels eligible SOLD ticket in RAM");
+    query->setText("TKT0001");
+    check(submit->isEnabled(), "Eligible ticket can be submitted after fresh preview");
+    submit->click();
+    check(status->text().contains("Đã hủy") && !submit->isEnabled(),
+          "GUI cancels eligible SOLD ticket once and clears submit state");
     check(!ctx.booking.cancelTicket("TKT0001", "Doi lich", true),
           "BookingService rejects duplicate cancellation");
     check(ctx.invoices.getRefundAmount("INV0001") == 75000 &&
           read(data.filePath("tickets.txt")) == before,
           "Refund snapshot changes RAM only until application save");
-    query->setText("INV0001");
     view.refresh();
-    check(summary->text().contains("CANCELLED") && summary->text().contains("75"),
-          "Invoice summary refreshes after Service cancellation");
+    check(summary->text().contains("CANCELLED") && !submit->isEnabled(),
+          "Cancellation preview refreshes to CANCELLED after Service update");
     ctx.auth.logout();
     check(ctx.auth.login("admin", "pass123"), "Role without TICKET_CANCEL logs in");
     view.refresh();
@@ -111,6 +123,16 @@ int main(int argc, char* argv[])
     try { ctx.booking.cancelTicket("TKT0002", "Doi lich", true); }
     catch (const std::exception&) { denied = true; }
     check(denied, "BookingService rejects missing TICKET_CANCEL despite ADMIN role");
+    ctx.auth.logout();
+    check(ctx.auth.login("staff", "pass123"), "Seller can reopen cancellation session");
+    query->setText("TKT0003");
+    confirmed->setChecked(true);
+    reason->setPlainText("Doi lich");
+    check(submit->isEnabled(), "Second valid ticket is writable before lock");
+    ctx.blockSaving();
+    view.refresh();
+    check(!submit->isEnabled() && !ctx.saveAll().isEmpty(),
+          "Suspect RAM blocks cancellation and saveAll in the same session");
 
     cout << "Passed: " << passed << "\nFailed: " << failed
          << "\nTotal: " << passed + failed << '\n';

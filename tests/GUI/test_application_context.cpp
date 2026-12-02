@@ -99,7 +99,11 @@ int main(int argc, char* argv[])
             check(readFile("role_permissions.txt") == "STAFF|MOVIE_VIEW\n" &&
                   readFile("pricing.txt").find("STANDARD|75000") == 0,
                   "Save does not rewrite Permission or Pricing");
+            bool disabledImmediately = false;
+            context.setWriteBlockedHandler([&] { disabledImmediately = true; });
             context.blockSaving();
+            check(disabledImmediately && context.isSavingBlocked(),
+                  "Transaction error notifies GUI lock synchronously");
             check(!context.saveAll().isEmpty(), "Suspect RAM blocks saving");
         }
 

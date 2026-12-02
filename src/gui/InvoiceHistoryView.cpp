@@ -103,14 +103,24 @@ void InvoiceHistoryView::detail()
     dialog.setWindowTitle("Chi tiết hóa đơn " + invoice.id);
     auto* body = new QVBoxLayout(&dialog);
     body->addWidget(HistoryUi::label(HistoryUi::summary(invoice)));
-    body->addWidget(HistoryUi::label(QString("Số vé: %1. Chi tiết từng vé chưa khả dụng: "
-                                     "InvoiceService chưa có API đọc vé const theo hóa đơn.")
-                                     .arg(invoice.ticketCount), "catalogStatus"));
+    auto* tickets = HistoryUi::table({"Mã vé", "Ghế", "Loại ghế", "Loại vé", "Trạng thái",
+        "Giá gốc", "Giảm giá", "Đã trả", "Đã hoàn", "Thời điểm hủy", "Người hủy", "Lý do"});
+    tickets->setObjectName("invoiceTicketDetails");
+    for (const auto& ticket : invoice.tickets) {
+        HistoryUi::append(tickets, {ticket.id, ticket.seat, ticket.seatType, ticket.ticketType,
+            ticket.status, formatVnd(ticket.base), formatVnd(ticket.discount),
+            formatVnd(ticket.paid), formatVnd(ticket.refunded), ticket.cancelledAt,
+            ticket.cancelledBy, ticket.reason});
+    }
+    if (invoice.tickets.isEmpty()) {
+        body->addWidget(HistoryUi::label("Hóa đơn chưa có vé.", "catalogStatus"));
+    }
+    body->addWidget(tickets);
     body->addWidget(HistoryUi::label(QString("Tổng ban đầu %1     Đã hoàn %2     Còn lại %3")
         .arg(formatVnd(invoice.original), formatVnd(invoice.refunded), formatVnd(invoice.remaining))));
     auto* close = new QDialogButtonBox(QDialogButtonBox::Close);
     connect(close, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     body->addWidget(close);
-    dialog.resize(870, 370);
+    dialog.resize(1100, 500);
     dialog.exec();
 }
