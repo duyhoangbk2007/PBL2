@@ -49,6 +49,9 @@ public:
     double getMovieRevenue(const std::string& movieId,
                            const std::string& from,
                            const std::string& to);
+    int getMovieSoldTicketCount(const std::string& movieId,
+                                const std::string& from,
+                                const std::string& to);
     std::vector<const Movie*> getTopMovies(const std::string& from,
                                           const std::string& to,
                                           int limit);

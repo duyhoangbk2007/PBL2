@@ -2,6 +2,8 @@
 
 #include <QMainWindow>
 
+class QCloseEvent;
+
 class AuthService;
 class ApplicationContext;
 class LoginView;
@@ -12,6 +14,10 @@ class MainWindow : public QMainWindow
 {
 public:
     MainWindow(ApplicationContext& context, const QString& startupError, QWidget* parent = nullptr);
+    ~MainWindow() override;
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
 
 private:
     QWidget* createSidebar();
@@ -24,5 +30,6 @@ private:
     LoginView* login;
     QStackedWidget* screens;
     QStackedWidget* pages = nullptr;
-    QLabel* currentTitle;
+    QLabel* currentTitle = nullptr;
+    bool startupFailed;
 };

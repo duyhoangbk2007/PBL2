@@ -6,7 +6,6 @@ class ReportService;
 class QLabel;
 class QBoxLayout;
 class QGridLayout;
-class QCheckBox;
 class QComboBox;
 class QTableWidget;
 class QTimer;
@@ -16,6 +15,7 @@ class ReportView : public QWidget
 {
 public:
     explicit ReportView(ReportService& service, AuthService& auth);
+    void refresh();
 private:
     void resizeEvent(QResizeEvent* event) override;
     void load();
@@ -23,7 +23,6 @@ private:
     AuthService& auth;
     ReportService& service;
     HistoryUi::Dates* dates;
-    QCheckBox* preview;
     QLabel* status;
     std::array<QLabel*, 5> metrics;
     QTableWidget *daily, *movies;

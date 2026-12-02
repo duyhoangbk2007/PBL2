@@ -381,35 +381,14 @@ bool BookingService::createBooking(const string& showtimeId,
     return true;
 }
 
-bool BookingService::cancelTicket(const string& ticketId,
-                                  const string& reason,
-                                  bool refundConfirmed)
+bool BookingService::canCancelTicket(Ticket* ticket, const string& cancelledAt,
+                                     bool& validData)
 {
-    const User& user = authService.requirePermission("TICKET_CANCEL");
-
-    if (!showtimeRepo.isLoaded() ||
-        !seatRepo.isLoaded() ||
-        !ticketRepo.isLoaded() ||
-        !invoiceRepo.isLoaded() ||
-        !memberRepo.isLoaded())
+    validData = false;
+    if (ticket == nullptr)
     {
         return false;
     }
-
-    if (!refundConfirmed ||
-        !Validator::isValidText(reason))
-    {
-        return false;
-    }
-
-    Ticket* ticket = ticketRepo.findById(ticketId);
-
-    if (ticket == nullptr ||
-        ticket->getStatus() != TicketStatus::SOLD)
-    {
-        return false;
-    }
-
     Invoice* invoice = ticket->getInvoice();
     const Showtime* showtime = ticket->getShowtime();
 
@@ -439,23 +418,13 @@ bool BookingService::cancelTicket(const string& ticketId,
         return false;
     }
 
-    string cancelledAt = DateTime::getCurrentDateTime();
-
-    if (!DateTime::isBefore(cancelledAt, showtime->getStartAt()) ||
-        DateTime::isBefore(cancelledAt, invoice->getCreatedAt()))
-    {
-        return false;
-    }
-
     Member* member = nullptr;
 
     if (!invoice->getMemberId().empty())
     {
         member = memberRepo.findById(invoice->getMemberId());
 
-        if (member == nullptr ||
-            invoice->getMember() != member ||
-            member->getPoints() < ticket->getPointsEarned())
+        if (member == nullptr || invoice->getMember() != member)
         {
             return false;
         }
@@ -463,6 +432,58 @@ bool BookingService::cancelTicket(const string& ticketId,
     else if (invoice->getMember() != nullptr)
     {
         return false;
+    }
+
+    validData = true;
+    if (ticket->getStatus() != TicketStatus::SOLD ||
+        !DateTime::isBefore(cancelledAt, showtime->getStartAt()) ||
+        DateTime::isBefore(cancelledAt, invoice->getCreatedAt()) ||
+        (member != nullptr && member->getPoints() < ticket->getPointsEarned()))
+    {
+        return false;
+    }
+
+    return true;
+}
+
+bool BookingService::cancelTicket(const string& ticketId,
+                                  const string& reason,
+                                  bool refundConfirmed)
+{
+    const User& user = authService.requirePermission("TICKET_CANCEL");
+
+    if (!showtimeRepo.isLoaded() ||
+        !seatRepo.isLoaded() ||
+        !ticketRepo.isLoaded() ||
+        !invoiceRepo.isLoaded() ||
+        !memberRepo.isLoaded())
+    {
+        return false;
+    }
+
+    if (!refundConfirmed ||
+        !Validator::isValidText(reason))
+    {
+        return false;
+    }
+
+    Ticket* ticket = ticketRepo.findById(ticketId);
+    if (ticket == nullptr || ticket->getStatus() != TicketStatus::SOLD)
+    {
+        return false;
+    }
+    string cancelledAt = DateTime::getCurrentDateTime();
+    bool validData = false;
+    if (!canCancelTicket(ticket, cancelledAt, validData))
+    {
+        return false;
+    }
+
+    Invoice* invoice = ticket->getInvoice();
+    Member* member = nullptr;
+    if (!invoice->getMemberId().empty())
+    {
+        member = memberRepo.findById(invoice->getMemberId());
     }
 
     Ticket cancelled(
@@ -492,5 +513,42 @@ bool BookingService::cancelTicket(const string& ticketId,
         member->setPoints(member->getPoints() - ticket->getPointsEarned());
     }
 
+    return true;
+}
+
+bool BookingService::previewCancellation(const string& ticketId,
+                                         CancellationSummary& summary)
+{
+    summary = CancellationSummary{};
+    authService.requirePermission("TICKET_CANCEL");
+
+    if (!showtimeRepo.isLoaded() ||
+        !seatRepo.isLoaded() ||
+        !ticketRepo.isLoaded() ||
+        !invoiceRepo.isLoaded() ||
+        !memberRepo.isLoaded())
+    {
+        return false;
+    }
+
+    Ticket* ticket = ticketRepo.findById(ticketId);
+    if (ticket == nullptr)
+    {
+        return false;
+    }
+
+    bool validData = false;
+    bool eligible = canCancelTicket(ticket, DateTime::getCurrentDateTime(), validData);
+    if (!validData)
+    {
+        return false;
+    }
+    summary.ticket = ticket;
+    summary.canCancel = eligible;
+    if (eligible)
+    {
+        summary.refundAmount = ticket->getPaidAmount();
+        summary.revokedPoints = ticket->getPointsEarned();
+    }
     return true;
 }

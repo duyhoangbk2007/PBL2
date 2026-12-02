@@ -85,6 +85,8 @@ void LoginView::submit()
                  && auth.getCurrentUser() != nullptr;
         } catch (const std::exception&) {
             error = "Không thể xác thực. Vui lòng kiểm tra dữ liệu tài khoản.";
+        } catch (...) {
+            error = "Không thể xác thực. Vui lòng kiểm tra dữ liệu tài khoản.";
         }
         password->clear();
         password->setReadOnly(false);

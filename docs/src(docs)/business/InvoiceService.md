@@ -1,10 +1,10 @@
 # InvoiceService
 
-> Trạng thái: CHỐT MARKDOWN — đã triển khai và hoàn thành trong phạm vi kiểm thử ngày 29/11/2026.
+> Trạng thái: G01 đã CHỐT MARKDOWN, triển khai khớp mã nguồn và kiểm thử trong phạm vi fake Repository ngày 02/12/2026; GUI chưa tích hợp API mới.
 
 ## 1. Tổng quan
 
-`InvoiceService` thuộc tầng Business Logic, chỉ tra cứu hóa đơn, lọc lịch sử, kiểm tra phạm vi quyền và suy ra trạng thái, tiền hoàn, tiền còn lại từ Ticket. Không CRUD, không đọc/ghi TXT trực tiếp.
+`InvoiceService` thuộc tầng Business Logic, tra cứu hóa đơn và vé liên kết, lọc lịch sử, kiểm tra phạm vi quyền và suy ra trạng thái, tiền hoàn, tiền còn lại từ Ticket. API tra cứu vé liên kết G01 đã triển khai. Không CRUD, không đọc/ghi TXT trực tiếp.
 
 Cơ sở: commit `002a353` nhánh `refactor/Kiet`, `business_rules.md` mục 1, 5, 6, thiết kế đã thống nhất.
 
@@ -41,6 +41,7 @@ DIP qua interface, DI qua constructor; Service không sở hữu dependency hay 
 | Hàm public | Permission | Kết quả |
 |---|---|---|
 | findInvoiceById | ALL hoặc OWN | const Invoice* |
+| getInvoiceTickets (G01, đã triển khai) | ALL hoặc OWN | vector<const Ticket*> |
 | getInvoiceHistory | ALL hoặc OWN | vector<const Invoice*> |
 | getInvoiceStatus | ALL hoặc OWN | InvoiceStatus |
 | getRefundAmount | ALL hoặc OWN | double |
@@ -54,8 +55,11 @@ Một hàm tự do `compareInvoices` dùng cho sort. Constructor không yêu c�
 - Khoảng thời gian `[from, to)`; lọc staffId/memberId nếu khác rỗng; sắp xếp thời gian giảm dần, mã tăng dần khi bằng nhau.
 - Tra mã không tồn tại trả nullptr; tính toán mã không tồn tại hoặc khoảng thời gian sai ném invalid_argument. Thiếu quyền, chưa load hoặc dữ liệu không nhất quán ném runtime_error.
 - Trạng thái suy từ vé SOLD/CANCELLED; không lưu trạng thái riêng. Tiền còn lại = tổng gốc - tiền hoàn. Giữ sai số tuyệt đối hiện tại: 0.000001 cho từng vé, 0.00001 cho tổng.
+- G01 trả tất cả vé liên kết hợp lệ của hóa đơn, gồm SOLD và CANCELLED; dùng `requireInvoice()` để áp dụng OWN/ALL và `getValidTickets()` để đối chiếu liên kết, trạng thái, tiền. Mã không tồn tại ném `invalid_argument`; thiếu quyền, Repository chưa load hoặc dữ liệu không nhất quán truyền lỗi hiện có. Không tự load/save, không thay đổi dữ liệu. Vector chứa con trỏ mượn `const Ticket*`; GUI không được chỉnh sửa dữ liệu qua con trỏ liên kết mà Model hiện còn trả về.
 
-## 4. Mã nguồn đã chốt
+## 4. Mã nguồn đã triển khai và khớp Markdown
+
+Hai khối mã dưới đây khớp 100% với `InvoiceService.h/.cpp` hiện tại; G01 chỉ thêm khai báo và định nghĩa `getInvoiceTickets()`, không đổi hàm cũ.
 
 ### 4.1. InvoiceService.h
 
@@ -97,6 +101,7 @@ public:
                    AuthService& authService);
 
     const Invoice* findInvoiceById(const std::string& invoiceId);
+    std::vector<const Ticket*> getInvoiceTickets(const std::string& invoiceId);
     std::vector<const Invoice*> getInvoiceHistory(const std::string& from,
                                                   const std::string& to,
                                                   const std::string& staffId = "",
@@ -279,6 +284,12 @@ double InvoiceService::calculateRefundAmount(Invoice* invoice)
 const Invoice* InvoiceService::findInvoiceById(const string& invoiceId)
 {
     return findAccessibleInvoice(invoiceId);
+}
+
+vector<const Ticket*> InvoiceService::getInvoiceTickets(const string& invoiceId)
+{
+    Invoice* invoice = requireInvoice(invoiceId);
+    return getValidTickets(invoice);
 }
 
 bool compareInvoices(const Invoice* first, const Invoice* second)
@@ -536,6 +547,27 @@ findAccessibleInvoice -> trả con trỏ const
 
 Chuyển ngầm Invoice* sang const Invoice* khi trả về; không cast bỏ const, không tạo bản sao. Quyền và lỗi được xử lý ở helper.
 
+### 5.8a. getInvoiceTickets() — G01 đã triển khai
+
+**Tổng quan:**
+
+Nhận `const string& invoiceId`; trả `vector<const Ticket*>` gồm cả vé SOLD và CANCELLED của hóa đơn. Mã không tồn tại ném `invalid_argument`; thiếu quyền, chưa load hoặc dữ liệu không nhất quán truyền exception từ helper. Không thay đổi dữ liệu.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Nhận invoiceId
+  -> requireInvoice: kiểm tra quyền OWN/ALL, InvoiceRepo đã load, hóa đơn tồn tại và được phép xem
+     -> lỗi: truyền exception
+  -> getValidTickets: kiểm tra TicketRepo đã load, liên kết, trạng thái và tiền từng vé
+     -> lỗi: truyền exception
+  -> trả vector<const Ticket*> gồm SOLD/CANCELLED
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`requireInvoice(invoiceId)` trả con trỏ `Invoice*` nội bộ đã kiểm tra quyền và sự tồn tại; biến `invoice` chỉ mượn đối tượng để gọi helper hiện có. `getValidTickets(invoice)` duyệt và đối chiếu toàn bộ vé, rồi trả vector chứa `const Ticket*`; `return` chuyển vector cho caller mà không sao chép Ticket. Hai helper tự truyền lỗi lên, nên hàm không bắt exception, không load/save và không sửa Invoice hoặc Ticket. Giữ hạn chế const hiện tại ở các con trỏ liên kết của Model; GUI không được dùng chúng để chỉnh sửa dữ liệu.
+
 ### 5.9. compareInvoices()
 
 **Tổng quan:**
@@ -629,13 +661,13 @@ Dùng cùng helper thay vì gọi lại public getRefundAmount. Phép trừ gi�
 
 ## 6. Nội dung thay đổi và điểm cần chốt
 
-- 3 thuộc tính, 6 private, 5 public, 1 constructor, 1 hàm tự do. Không thay Model, Repository, TXT hay Service khác.
+- Sau G01: 3 thuộc tính, 6 private, 6 public, 1 constructor, 1 hàm tự do. Không thay Model, Repository, TXT hay Service khác.
 - DIP/DI, Permission-only; ALL ưu tiên OWN. Không thêm giới hạn ngày cho tra mã.
 - Hai kiểu trả public đổi sang const; caller GUI cần đồng bộ. Const không bảo đảm bất biến sâu vì Model vẫn có getter trả con trỏ mutable; không thay Model trong lượt này.
 - Giữ comparator tự do và dung sai số thực cũ. Hai helper mới tránh lặp truy vấn và tính tiền hoàn.
 - Duyệt toàn bộ TicketRepo; null ngoài hóa đơn đang xem cũng báo lỗi. Đối chiếu số lượng và membership giữ logic cũ, không phải kiểm toán toàn bộ dữ liệu hoặc phát hiện mọi trường hợp trùng con trỏ trong Repository giả. Giả định Repository thực bảo đảm ID duy nhất. Duyệt lồng và getAt trên danh sách liên kết có thể tốn thời gian.
 - getValidTickets/calculateRefundAmount chỉ nhận Invoice* khác null từ requireInvoice. Tra cứu và lịch sử không yêu cầu TicketRepo đã load vì không tính toán vé.
-- Không tự load/save, không chuyển quyền sở hữu con trỏ. Mã nguồn khớp Markdown 100%; biên dịch C++17 và kiểm thử thành công ngày 29/11/2026.
+- Không tự load/save, không chuyển quyền sở hữu con trỏ. Cả hai file nguồn hiện khớp 100% với mục 4; G01 đã biên dịch C++17 và kiểm thử trong phạm vi fake Repository ngày 02/12/2026.
 
 ## 7. Kiểm thử
 
@@ -643,8 +675,8 @@ Dùng cùng helper thay vì gọi lại public getRefundAmount. Phép trừ gi�
 
 | Nhóm | Trường hợp đã kiểm thử và cần kiểm thử bổ sung |
 |---|---|
-| DIP/DI | Khởi tạo qua interface; kiểu trả const; đủ 5 API |
-| Quyền | Chưa login, vô hiệu hóa, không quyền, ADMIN chỉ OWN, STAFF chỉ ALL, cả hai quyền; kiểm tra cả 5 API |
+| DIP/DI | Mốc cũ: khởi tạo qua interface, kiểu trả const và 5 API; G01: đã kiểm tra kiểu `vector<const Ticket*>` |
+| Quyền | Mốc cũ: chưa login, vô hiệu hóa, không quyền, ADMIN chỉ OWN, STAFF chỉ ALL, cả hai quyền với 5 API; G01: đã kiểm tra OWN xem hóa đơn mình/cũ, từ chối người khác, ALL, cả hai quyền, chưa đăng nhập và thiếu quyền |
 | Tra mã | OWN xem mã cũ của mình, từ chối người khác; ALL xem mọi mã; thiếu ID trả null hoặc invalid_argument tùy API |
 | Lịch sử | from inclusive, to exclusive; ngày sai, from >= to; OWN ngoài ngày hoặc lọc staff khác bị chặn; ALL nhiều ngày; lọc member/staff, rỗng, cùng giây sắp mã tăng |
 | Load | InvoiceRepo chưa load; TicketRepo chưa load chỉ chặn tính toán; truy vấn vẫn hoạt động khi TicketRepo chưa load |
@@ -652,16 +684,23 @@ Dùng cùng helper thay vì gọi lại public getRefundAmount. Phép trừ gi�
 | Tiền | NaN, infinity, âm, tổng lệch, SOLD có hoàn, CANCELLED hoàn sai, enum sai; sai số quanh hai ngưỡng; tổng hoàn vượt tổng gốc; âm nhỏ được clamp |
 | Trạng thái | Toàn SOLD, hỗn hợp, toàn CANCELLED; tiền hoàn và còn lại tương ứng |
 | Không ghi | Không gọi add/update/remove/save; tổng gốc và vé giữ nguyên |
+| G01 — 16 test mới | Đã kiểm tra kiểu trả, quyền, hóa đơn cũ/không tồn tại, InvoiceRepo/TicketRepo chưa load, vé SOLD/CANCELLED đúng hóa đơn, vé rỗng/thiếu/sai liên kết, tổng tiền lệch và không gọi thao tác ghi; các nhánh lỗi khác của helper còn dựa vào test cũ |
 | Hồi quy | Chạy riêng 8 Service trước đó, mốc 360 PASS, 0 FAIL theo báo cáo ngày 29/11/2026 |
 
 Thứ tự nạp thực: Movie/Room trước Showtime; Room trước Seat; User/Member/Showtime trước Invoice; Showtime/Seat/Invoice trước Ticket. Hủy đối tượng theo thứ tự ngược. Auth cần User và bảng quyền đã load.
 
 Biên dịch từng test với dependency cần thiết, loại main/GUI và Service chưa refactor không tương thích. Báo PASS/FAIL/Total/exit code từng test, tổng hồi quy và giới hạn chưa kiểm thử. Kết quả thực tế ngày 29/11/2026: biên dịch C++17 thành công; `tests/test_invoice_service.cpp` Passed: 34, Failed: 0, Total: 34. Hồi quy riêng cả 9 Service đạt 394 PASS, 0 FAIL; tất cả exit code 0. Giới hạn: chưa tích hợp InvoiceRepository/TicketRepository thực, chưa tạo được liên kết sai mã suất qua API Model và chưa kiểm tra chính xác tại hai ngưỡng sai số.
 
+Kết quả G01 ngày 02/12/2026: `.h/.cpp` khớp 100% với mục 4; biên dịch C++17 thành công. `tests/test_invoice_service.cpp` đạt **50 PASS, 0 FAIL, TOTAL 50, exit code 0**, gồm **34 test cũ** và **16 test G01**. Hồi quy **11 Service: 489 PASS, 0 FAIL, TOTAL 489**, mọi exit code 0. G01 dùng fake `IRepository<Invoice/Ticket>`; chưa kiểm thử tích hợp với InvoiceRepository/TicketRepository thực hoặc lưu nạp TXT. Chưa tích hợp API này vào InvoiceHistoryView; chưa coi G01 hoàn thành toàn bộ luồng GUI.
+
 ## 8. Bàn giao
 
-- [x] Rà soát và CHỐT MARKDOWN.
-- [x] Triển khai hai file nguồn khớp mục 4, biên dịch cú pháp C++17 thành công ngày 29/11/2026 với các dependency cần thiết.
+- [x] Rà soát và CHỐT MARKDOWN phiên bản trước G01.
+- [x] Triển khai hai file nguồn khớp phần đã chốt trước G01, biên dịch cú pháp C++17 thành công ngày 29/11/2026 với các dependency cần thiết.
 - [x] Viết và chạy `tests/test_invoice_service.cpp`: 34/34 PASS; hồi quy chín Service: 394/394 PASS, tất cả exit code 0.
 - [x] Cập nhật tài liệu và tiến độ; hoàn thành InvoiceService trong phạm vi đã kiểm thử, ghi rõ ba giới hạn kiểm thử.
+- [x] Rà soát hai khối mã nguồn: sau khi bỏ G01, `.h/.cpp` trong Markdown khớp nguyên văn với file hiện tại; bảng API, luồng và kế hoạch test thống nhất.
+- [x] CHỐT MARKDOWN G01 và triển khai `.h/.cpp` khớp 100% với mục 4.
+- [x] Biên dịch C++17; InvoiceService 50/50 PASS (34 cũ + 16 G01); hồi quy 11 Service 489/489 PASS, mọi exit code 0.
+- [ ] Tích hợp G01 vào InvoiceHistoryView và kiểm thử với Repository thực, lưu nạp TXT trước khi nghiệm thu toàn bộ luồng GUI.
 - [ ] Người dùng commit/push; tiếp theo BookingService.

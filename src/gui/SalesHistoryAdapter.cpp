@@ -74,7 +74,7 @@ InvoiceResult history(const AuthService& auth, const InvoiceFilter& filter, bool
         return {invalidDates(), {}};
     }
     // TODO: BACKEND INTEGRATION — service must scope both list and detail to the session.
-    if (!preview || !all || !auth.isAdmin()) {
+    if (!preview || !all) {
         return {{State::NotImplemented, "Đang chờ dịch vụ tra cứu hóa đơn theo quyền người lập."}, {}};
     }
     InvoiceResult result{demo(), {}};
@@ -95,25 +95,27 @@ InvoiceResult history(InvoiceService& service, const AuthService& auth, const In
 
     InvoiceResult result{{State::Available, {}}, {}};
     try {
-        const bool admin = auth.isAdmin();
+        const bool all = auth.hasPermission("INVOICE_VIEW_ALL");
+        if (!all && !auth.hasPermission("INVOICE_VIEW_OWN")) { return {denied(), {}}; }
         const QDate today = QDate::currentDate();
         const QDateTime from = filter.period.from.isValid() ? filter.period.from :
-            admin ? QDate(1900, 1, 1).startOfDay() : today.startOfDay();
+            all ? QDate(1900, 1, 1).startOfDay() : today.startOfDay();
         const QDateTime until = filter.period.until.isValid() ? filter.period.until :
-            admin ? QDate(9999, 12, 31).startOfDay() : today.addDays(1).startOfDay();
+            all ? QDate(9999, 12, 31).startOfDay() : today.addDays(1).startOfDay();
         if (from >= until) { return {invalidDates(), {}}; }
 
-        std::vector<::Invoice*> source;
+        std::vector<const ::Invoice*> source;
         const QString key = filter.code.trimmed();
-        if (!admin && !key.isEmpty()) {
-            ::Invoice* invoice = service.findInvoiceById(key.toStdString());
+        if (!all && !key.isEmpty()) {
+            const ::Invoice* invoice = service.findInvoiceById(key.toStdString());
             if (invoice) { source.push_back(invoice); }
         } else {
             source = service.getInvoiceHistory(from.toString(Qt::ISODate).toStdString(),
-                                               until.toString(Qt::ISODate).toStdString());
+                                               until.toString(Qt::ISODate).toStdString(),
+                                               filter.staff.trimmed().toStdString());
         }
 
-        for (::Invoice* record : source) {
+        for (const ::Invoice* record : source) {
             const ::Showtime* show = record->getShowtime();
             const ::User* seller = record->getSeller();
             if (!show || !seller || !show->getMovie() || !show->getRoom()) {
@@ -135,27 +137,25 @@ InvoiceResult history(InvoiceService& service, const AuthService& auth, const In
             item.original = record->getTotalAmount();
             item.refunded = service.getRefundAmount(record->getInvoiceId());
             item.remaining = service.getRemainingAmount(record->getInvoiceId());
-            for (int index = 0; index < record->getTicketCount(); ++index) {
-                ::Ticket* ticket = record->getTicketAt(index);
-                if (!ticket || !ticket->getSeat()) {
-                    throw std::runtime_error("Lien ket ve khong day du");
-                }
-                const SeatType kind = ticket->getSeat()->getSeatType();
-                item.tickets.append({
-                    QString::fromStdString(ticket->getTicketId()),
-                    QString::fromStdString(ticket->getSeatId()),
-                    kind == SeatType::STANDARD ? "STANDARD" : kind == SeatType::VIP ? "VIP" : "COUPLE",
-                    ticket->getTicketType() == TicketType::REGULAR ? "REGULAR" : "STUDENT",
-                    ticket->getStatus() == TicketStatus::SOLD ? "SOLD" : "CANCELLED",
-                    ticket->getBasePrice(), ticket->getDiscountAmount(), ticket->getPaidAmount(),
-                    QString::fromStdString(ticket->getCancelledAt()),
-                    QString::fromStdString(ticket->getCancelledBy()),
-                    QString::fromStdString(ticket->getCancelReason()), ticket->getRefundAmount(), false, 0
-                });
-            }
+            item.ticketCount = record->getTicketCount();
             if (filter.period.contains(item.created) && matches(item.id, filter.code) &&
-                matches(item.staff, filter.staff) && matches(item.movie, filter.movie) &&
+                matches(item.movie, filter.movie) &&
                 matches(item.show, filter.show)) {
+                for (const ::Ticket* ticket : service.getInvoiceTickets(record->getInvoiceId())) {
+                    if (!ticket || !ticket->getSeat()) {
+                        throw std::runtime_error("Du lieu ve hoa don khong hop le");
+                    }
+                    item.tickets.append({QString::fromStdString(ticket->getTicketId()),
+                        QString::fromStdString(ticket->getSeat()->getSeatId()),
+                        ticket->getSeat()->getSeatType() == SeatType::COUPLE ? "COUPLE" :
+                            ticket->getSeat()->getSeatType() == SeatType::VIP ? "VIP" : "STANDARD",
+                        ticket->getTicketType() == TicketType::STUDENT ? "STUDENT" : "REGULAR",
+                        ticket->getStatus() == TicketStatus::SOLD ? "SOLD" : "CANCELLED",
+                        ticket->getBasePrice(), ticket->getDiscountAmount(), ticket->getPaidAmount(),
+                        QString::fromStdString(ticket->getCancelledAt()),
+                        QString::fromStdString(ticket->getCancelledBy()),
+                        QString::fromStdString(ticket->getCancelReason()), ticket->getRefundAmount(), false, 0});
+                }
                 result.invoices.append(item);
             }
         }
@@ -167,59 +167,12 @@ InvoiceResult history(InvoiceService& service, const AuthService& auth, const In
 
 InvoiceResult cancellationLookup(const AuthService& auth, const QString& code, bool preview)
 {
-    if (!auth.isAdmin() || !auth.hasPermission("TICKET_CANCEL")) {
+    Q_UNUSED(code);
+    Q_UNUSED(preview);
+    if (!auth.hasPermission("TICKET_CANCEL")) {
         return {denied(), {}};
     }
-    // TODO: BACKEND INTEGRATION — request ticket eligibility and refund quote from the service.
-    if (!preview) {
-        return {{State::NotImplemented, "Đang chờ dịch vụ tra cứu, hủy vé và hoàn tiền."}, {}};
-    }
-    InvoiceResult result{demo(), {}};
-    const auto key = code.trimmed();
-    for (const auto& invoice : previewHistory()) {
-        if (key.isEmpty() || invoice.id.compare(key, Qt::CaseInsensitive) == 0) {
-            result.invoices.append(invoice);
-            return result;
-        }
-        for (const auto& ticket : invoice.tickets) {
-            if (ticket.id.compare(key, Qt::CaseInsensitive) == 0) {
-                result.invoices.append(invoice);
-                return result;
-            }
-        }
-    }
-    return result;
-}
-
-InvoiceResult cancellationLookup(InvoiceService& service, const AuthService& auth, const QString& code, bool preview)
-{
-    if (preview) { return cancellationLookup(auth, code, true); }
-    if (!auth.isAdmin() || !auth.hasPermission("TICKET_CANCEL")) { return {denied(), {}}; }
-    const QString key = code.trimmed();
-    if (key.isEmpty()) {
-        return {{State::Available, "Nhập mã hóa đơn để tra cứu. Tra cứu theo mã vé đang BLOCKED: thiếu API Service."}, {}};
-    }
-    if (!key.startsWith("INV", Qt::CaseInsensitive)) {
-        return {{State::NotImplemented, "Tra cứu theo mã vé đang BLOCKED: thiếu API Service."}, {}};
-    }
-    try {
-        const auto result = history(service, auth, {{}, key, {}, {}, {}}, false);
-        if (result.status.state != State::Available) { return result; }
-        if (result.invoices.size() != 1 || result.invoices.first().id.compare(key, Qt::CaseInsensitive) != 0) {
-            return {{State::Available, "Không tìm thấy hóa đơn."}, {}};
-        }
-        InvoiceResult visible = result;
-        visible.status.message = "Báo giá hoàn trước khi hủy đang BLOCKED: thiếu API Service. "
-                                 "Service sẽ kiểm tra điều kiện hủy khi xác nhận.";
-        for (auto& invoice : visible.invoices) {
-            for (auto& ticket : invoice.tickets) {
-                ticket.canCancel = ticket.status == "SOLD";
-            }
-        }
-        return visible;
-    } catch (const std::exception& error) {
-        return {{State::Error, QString::fromUtf8(error.what())}, {}};
-    }
+    return {{State::NotImplemented, "Tra vé và xem trước hoàn tiền thực hiện qua BookingService tại TicketCancellationView."}, {}};
 }
 
 Report report(const AuthService& auth, const Period& period, bool preview)
@@ -257,33 +210,37 @@ Report report(const AuthService& auth, const Period& period, bool preview)
 Report report(ReportService& service, const AuthService& auth, const Period& period, bool preview)
 {
     if (preview) { return report(auth, period, true); }
-    if (!auth.isAdmin() || !auth.hasPermission("REPORT_VIEW")) { return {denied()}; }
+    if (!auth.hasPermission("REPORT_VIEW")) { return {denied()}; }
     if (!period.valid()) { return {invalidDates()}; }
     if (!period.from.isValid() || !period.until.isValid()) {
         return {{State::NotImplemented, "Chọn ngày bắt đầu và ngày kết thúc để tải báo cáo thật."}};
     }
-    if (period.from.daysTo(period.until) > 366) {
-        return {{State::NotImplemented, "NEEDS_VERIFICATION: biểu đồ theo ngày chỉ hỗ trợ kỳ tối đa 366 ngày."}};
-    }
     try {
         const std::string from = period.from.toString(Qt::ISODate).toStdString();
         const std::string until = period.until.toString(Qt::ISODate).toStdString();
-        Report result{{State::Available, "NEEDS_VERIFICATION: ReportService chưa cung cấp số vé theo từng phim; cột này hiển thị —."}};
+        Report result{{State::Available, {}}};
         result.sold = service.getTotalSales(from, until);
         result.refunded = service.getTotalRefund(from, until);
         result.net = service.getActualRevenue(from, until);
         result.issued = service.getSoldTicketCount(from, until);
         result.cancelled = service.getCancelledTicketCount(from, until);
-        for (QDateTime day = period.from; day < period.until; day = day.addDays(1)) {
-            const QDateTime next = day.addDays(1) < period.until ? day.addDays(1) : period.until;
-            result.daily.append({day.date().toString("dd/MM/yyyy"),
+        const bool byMonth = period.from.daysTo(period.until) > 62;
+        for (QDateTime day = period.from; day < period.until;) {
+            const QDateTime nextBoundary = byMonth
+                ? QDate(day.date().year(), day.date().month(), 1).addMonths(1).startOfDay()
+                : day.addDays(1);
+            const QDateTime next = !nextBoundary.isValid() || nextBoundary >= period.until
+                ? period.until : nextBoundary;
+            result.daily.append({byMonth ? day.date().toString("MM/yyyy") : day.date().toString("dd/MM/yyyy"),
                 service.getActualRevenue(day.toString(Qt::ISODate).toStdString(),
                                          next.toString(Qt::ISODate).toStdString())});
+            day = next;
         }
         for (const Movie* movie : service.getTopMovies(from, until, std::numeric_limits<int>::max())) {
             if (!movie) { throw std::runtime_error("Du lieu phim bao cao khong hop le"); }
             result.movies.append({QString::fromStdString(movie->getTitle()),
-                service.getMovieRevenue(movie->getMovieId(), from, until), -1});
+                service.getMovieRevenue(movie->getMovieId(), from, until),
+                service.getMovieSoldTicketCount(movie->getMovieId(), from, until)});
         }
         return result;
     } catch (const std::exception& error) {

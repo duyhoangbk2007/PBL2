@@ -99,8 +99,16 @@ int main(int argc, char* argv[])
             check(readFile("role_permissions.txt") == "STAFF|MOVIE_VIEW\n" &&
                   readFile("pricing.txt").find("STANDARD|75000") == 0,
                   "Save does not rewrite Permission or Pricing");
+            bool disabledImmediately = false;
+            context.setWriteBlockedHandler([&] { disabledImmediately = true; });
             context.blockSaving();
+            check(disabledImmediately && context.isSavingBlocked(),
+                  "Transaction error notifies GUI lock synchronously");
             check(!context.saveAll().isEmpty(), "Suspect RAM blocks saving");
+            context.auth.logout();
+            check(context.auth.login("staff", "123456") && context.isSavingBlocked() &&
+                  !context.saveAll().isEmpty(),
+                  "Logout and login cannot clear transaction storage lock");
         }
 
         {
@@ -113,6 +121,8 @@ int main(int argc, char* argv[])
             check(error.contains("tickets.txt") && error.contains("Da ghi"),
                   "Write failure reports file and prior writes");
             fs::remove("tickets.txt");
+            check(context.isSavingBlocked() && !context.saveAll().isEmpty(),
+                  "Partial save failure permanently blocks another write in this session");
         }
 
         prepareBookingFixture();

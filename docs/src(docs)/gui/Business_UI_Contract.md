@@ -165,6 +165,12 @@ struct BookingSummary {
     double totalAmount = 0;
     int earnedPoints = 0;
 };
+struct CancellationSummary {
+    const Ticket* ticket = nullptr;
+    bool canCancel = false;
+    double refundAmount = 0;
+    int revokedPoints = 0;
+};
 ```
 
 | API | Quyền | Trả về |
@@ -172,6 +178,7 @@ struct BookingSummary {
 | `getAvailableSeats(showtimeId)` | TICKET_SELL | vector<const Seat*> |
 | `calculateBooking(showtimeId,items,memberId,summary)` | TICKET_SELL + PRICING_VIEW gián tiếp | bool |
 | `createBooking(showtimeId,items,memberId,ageConfirmed,paymentConfirmed,invoiceId)` | TICKET_SELL + PRICING_VIEW gián tiếp | bool |
+| `previewCancellation(ticketId,summary)` | TICKET_CANCEL | bool; xuất `CancellationSummary&` |
 | `cancelTicket(ticketId,reason,refundConfirmed)` | TICKET_CANCEL | bool |
 
 `items` là const vector<BookingItem>&; `summary` là BookingSummary& đầu ra; `invoiceId` là string& đầu ra. memberId rỗng nếu khách lẻ. TicketType REGULAR/STUDENT.
@@ -180,7 +187,7 @@ getAvailableSeats trả vector rỗng khi chưa load Showtime/Seat/Ticket, suấ
 
 Luồng bán: chọn phim/suất tương lai → lấy ghế còn trống → chọn ghế và loại vé → chọn thành viên tùy chọn → calculateBooking → xác nhận tuổi và thu tiền tại quầy → createBooking → hiển thị mã hóa đơn, làm mới ghế/điểm/lịch sử. Chọn phim/phòng/suất/thành viên qua API VIEW tương ứng; không giả định TICKET_SELL cấp mọi quyền đọc. Ghế đã chọn chỉ là trạng thái UI; undo theo stack lựa chọn gần nhất, đổi suất/bỏ giao dịch xóa lựa chọn. Giá từng vé theo thứ tự items; tính lại khi đổi ghế/loại vé/thành viên. Không tự giữ ghế trong Repository trước khi bán. Chặn nhấn xác nhận lặp; Service tính lại và kiểm tra ghế lúc tạo giao dịch. Không tự đặt ageConfirmed/paymentConfirmed=true nếu chưa xác nhận thực tế. Nhân viên kiểm tra điều kiện học sinh, ghế đôi học sinh cần cả hai đủ điều kiện.
 
-Luồng hủy: tra cứu vé qua dữ liệu được phép xem → hiển thị paidAmount lịch sử nếu API cho phép → nhập lý do → xác nhận hoàn tiền tại quầy → cancelTicket → làm mới ghế, điểm, hóa đơn, báo cáo. Chỉ vé SOLD trước giờ chiếu; hoàn toàn bộ paidAmount và thu hồi pointsEarned do Service xử lý. Không xóa vé/hóa đơn, không đổi totalAmount. Không tự xác nhận refundConfirmed.
+Luồng hủy sau khi GUI tích hợp G02: gọi `previewCancellation(ticketId,summary)` với `TICKET_CANCEL` → chỉ khi trả `true` mới dùng `summary.ticket` dạng const để hiển thị vé → nếu `canCancel=true`, hiển thị `refundAmount` và `revokedPoints` do Service trả → nhập lý do → xác nhận đã hoàn tiền tại quầy → gọi `cancelTicket()` một lần → làm mới ghế, điểm, hóa đơn, báo cáo. Preview trả `false` và reset summary khi không tìm thấy vé, Repository chưa load hoặc liên kết dữ liệu sai; không hiển thị con trỏ cũ hay coi kết quả đó là vé hợp lệ. Với vé hợp lệ nhưng không thể hủy, preview trả `true`, `canCancel=false`, tiền/điểm dự kiến bằng 0; khóa nút hủy. Thiếu quyền ném exception. Chỉ vé SOLD trước giờ chiếu, liên kết hợp lệ và đủ điểm Member mới có thể hủy; Service kiểm tra lại toàn bộ điều kiện khi `cancelTicket()` được gọi, vì preview có thể hết hiệu lực. Hủy hoàn toàn bộ paidAmount, thu hồi pointsEarned, không xóa vé/hóa đơn, không đổi totalAmount và không tự lưu TXT. Không tự xác nhận `refundConfirmed` hoặc tự tính tiền/điểm trong GUI.
 
 Booking chỉ đổi RAM, không save, không storageFailed. Rollback khi thêm Ticket thất bại; nếu rollback ném lỗi, RAM có thể chưa nhất quán. Không báo đã khôi phục hoặc tự thử lại giao dịch; chặn thao tác ghi tiếp và báo lỗi nghiêm trọng để xử lý an toàn. Không tự ghi dữ liệu nghi ngờ khi thoát.
 
@@ -189,14 +196,15 @@ Booking chỉ đổi RAM, không save, không storageFailed. Rollback khi thêm 
 | API | Trả về |
 |---|---|
 | `findInvoiceById(invoiceId)` | const Invoice* |
+| `getInvoiceTickets(invoiceId)` | vector<const Ticket*> gồm cả SOLD và CANCELLED của hóa đơn |
 | `getInvoiceHistory(from,to,staffId="",memberId="")` | vector<const Invoice*> |
 | `getInvoiceStatus(invoiceId)` | InvoiceStatus |
 | `getRefundAmount(invoiceId)` | double |
 | `getRemainingAmount(invoiceId)` | double |
 
-Trường Invoice: invoiceId, showtimeId, staffId, memberId, createdAt, totalAmount. Trường Ticket: ticketId, invoiceId, showtimeId, seatId, ticketType, basePrice, discountAmount, paidAmount, pointsEarned, status, cancelledAt, cancelledBy, cancelReason, refundAmount. Chỉ đọc trường vé qua API const hợp lệ.
+Trường Invoice: invoiceId, showtimeId, staffId, memberId, createdAt, totalAmount. Trường Ticket: ticketId, invoiceId, showtimeId, seatId, ticketType, basePrice, discountAmount, paidAmount, pointsEarned, status, cancelledAt, cancelledBy, cancelReason, refundAmount. `getInvoiceTickets()` trả con trỏ mượn chỉ đọc; GUI không sửa dữ liệu qua con trỏ liên kết của Model dù hạn chế const sâu vẫn còn.
 
-Tất cả yêu cầu INVOICE_VIEW_ALL hoặc INVOICE_VIEW_OWN; ALL ưu tiên nếu có cả hai. OWN chỉ hóa đơn do mình lập, lịch sử trong ngày hiện tại, tra mã hóa đơn cũ của mình được phép. Không dùng role để chọn phạm vi. ALL xem nhiều ngày/người lập; lọc tùy chọn bằng ID. Không lấy toàn bộ rồi lọc quyền tại UI. Trạng thái ACTIVE/PARTIALLY_CANCELLED/CANCELLED, tổng gốc không đổi. Dùng Service để lấy trạng thái, hoàn và còn lại. Không tự tính lại từ bảng hiển thị. Chi tiết vé cần API đọc const phù hợp (xem mục 6). Lịch sử sắp createdAt giảm dần, hòa thì invoiceId tăng dần. findInvoiceById chỉ trả nullptr khi không có mã; hóa đơn người khác ngoài phạm vi OWN ném runtime_error. Hai API tra cứu/lịch sử cần InvoiceRepository đã load; không bảo đảm đã đối chiếu vé. Ba API trạng thái/tiền cần thêm TicketRepository và kiểm tra liên kết, tổng tiền, trạng thái, hoàn tiền; mã không tồn tại ném invalid_argument. Khoảng lọc sai hoặc OWN vượt ngày hiện tại ném invalid_argument; lọc staff khác khi OWN ném runtime_error. ACTIVE = toàn SOLD, PARTIALLY_CANCELLED = có cả hai trạng thái, CANCELLED = toàn CANCELLED.
+Tất cả yêu cầu INVOICE_VIEW_ALL hoặc INVOICE_VIEW_OWN; ALL ưu tiên nếu có cả hai. OWN chỉ hóa đơn do mình lập, lịch sử trong ngày hiện tại, tra mã hóa đơn cũ của mình được phép. Không dùng role để chọn phạm vi. ALL xem nhiều ngày/người lập; lọc tùy chọn bằng ID. Không lấy toàn bộ rồi lọc quyền tại UI. Trạng thái ACTIVE/PARTIALLY_CANCELLED/CANCELLED, tổng gốc không đổi. Dùng Service để lấy trạng thái, hoàn và còn lại. Không tự tính lại từ bảng hiển thị. InvoiceHistoryView lấy chi tiết SOLD/CANCELLED qua `getInvoiceTickets()` sau khi tra lại hóa đơn theo quyền; danh sách vé rỗng hợp lệ hiện thông báo riêng. Lịch sử sắp createdAt giảm dần, hòa thì invoiceId tăng dần. `findInvoiceById()` chỉ trả nullptr khi không có mã; hóa đơn người khác ngoài phạm vi OWN ném runtime_error. Hai API tra cứu/lịch sử cần InvoiceRepository đã load; không bảo đảm đã đối chiếu vé. `getInvoiceTickets()` và ba API trạng thái/tiền cần thêm TicketRepository, kiểm tra liên kết, tổng tiền, trạng thái và tiền hoàn; mã không tồn tại ném invalid_argument. Thiếu quyền, chưa load hoặc dữ liệu không nhất quán truyền lỗi từ Service; GUI báo lỗi, không hiển thị danh sách vé rỗng như kết quả hợp lệ và không tự load/save. Khoảng lọc sai hoặc OWN vượt ngày hiện tại ném invalid_argument; lọc staff khác khi OWN ném runtime_error. ACTIVE = toàn SOLD, PARTIALLY_CANCELLED = có cả hai trạng thái, CANCELLED = toàn CANCELLED.
 
 ### 3.11 ReportService – ReportView, SalesHistoryAdapter
 
@@ -210,19 +218,20 @@ Tất cả yêu cầu REPORT_VIEW, không cần role ADMIN.
 | `getSoldTicketCount(from,to)` | int | Vé tạo trong kỳ, kể cả đã hủy |
 | `getCancelledTicketCount(from,to)` | int | Vé hủy trong kỳ |
 | `getMovieRevenue(movieId,from,to)` | double | Vé còn SOLD của hóa đơn lập trong kỳ |
+| `getMovieSoldTicketCount(movieId,from,to)` | int | Số vé còn SOLD của phim có hóa đơn lập trong `[from,to)`; vé đôi tính một |
 | `getTopMovies(from,to,limit)` | vector<const Movie*> | Xếp theo doanh thu giảm, hòa theo ID tăng |
 
-Mọi API báo cáo cần Invoice/Ticket/Showtime đã load, hai API phim cần thêm Movie. Khoảng thời gian sai, limit không dương hoặc mã phim không tồn tại ném invalid_argument; thiếu quyền, chưa load, liên kết hoặc số liệu sai ném runtime_error. Service kiểm tra toàn bộ dữ liệu, kể cả ngoài kỳ; không bỏ qua lỗi tổng paidAmount không khớp totalAmount. Kỳ hợp lệ không có dữ liệu trả 0 hoặc vector rỗng. limit dương. Top chỉ gồm phim có vé phù hợp, kể cả doanh thu 0. Ghế đôi là một vé. Không tự tính doanh thu/xếp hạng từ dữ liệu GUI; lấy doanh thu từng phim bằng API tương ứng. Nếu Service phát hiện dữ liệu lỗi, kể cả ngoài kỳ, hiển thị lỗi thay vì báo cáo 0 hoặc giữ số liệu cũ như thể mới. Không có API đếm vé theo từng phim.
+Mọi API báo cáo cần Invoice/Ticket/Showtime đã load; các API theo phim cần thêm Movie. Khoảng thời gian sai, limit không dương hoặc mã phim không tồn tại ném invalid_argument; thiếu quyền, chưa load, liên kết hoặc số liệu sai ném runtime_error. Service kiểm tra toàn bộ dữ liệu, kể cả ngoài kỳ; không bỏ qua lỗi tổng paidAmount không khớp totalAmount. Kỳ hợp lệ không có dữ liệu trả 0 hoặc vector rỗng. limit dương. Top chỉ gồm phim có vé phù hợp, kể cả doanh thu 0. `getMovieSoldTicketCount()` dùng `REPORT_VIEW`, cùng bộ lọc với `getMovieRevenue()`: chỉ đếm vé còn SOLD của phim theo thời điểm lập hóa đơn `[from,to)`, loại CANCELLED, vé đôi tính một, phim tồn tại nhưng không có vé phù hợp trả 0. `getSoldTicketCount()` vẫn đếm mọi vé tạo trong kỳ, kể cả đã hủy. ReportView lấy số vé theo phim từ Service với cùng khoảng thời gian với doanh thu/top, không tự tính lại. Nếu Service phát hiện dữ liệu lỗi, kể cả ngoài kỳ, hiển thị lỗi thay vì báo cáo 0 hoặc giữ số liệu cũ như thể mới.
 
 ## 4. Quyền và điều hướng
 
-Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xóa/bật tắt theo bảng trên. Booking cần TICKET_SELL, tính tiền cần thêm PRICING_VIEW; các danh sách chọn cần quyền VIEW thực tế. Hủy vé cần TICKET_CANCEL và quyền đọc phù hợp cho luồng tra cứu. Lịch sử cần OWN hoặc ALL; báo cáo cần REPORT_VIEW. Nếu quyền tùy chỉnh thiếu dependency đọc, hiển thị giới hạn rõ ràng, không bypass. Không có UI quản trị quyền. Bảng 31 quyền và role mặc định xem business_rules.md, không hardcode role mặc định trong GUI.
+Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xóa/bật tắt theo bảng trên. Booking cần TICKET_SELL, tính tiền cần thêm PRICING_VIEW; các danh sách chọn cần quyền VIEW thực tế. Tra và hủy vé qua BookingService cần TICKET_CANCEL; xem lịch sử hóa đơn cần OWN hoặc ALL; báo cáo cần REPORT_VIEW. Nếu quyền tùy chỉnh thiếu dependency đọc, hiển thị giới hạn rõ ràng, không bypass. Không có UI quản trị quyền. Bảng 31 quyền và role mặc định xem business_rules.md, không hardcode role mặc định trong GUI.
 
 ## 5. Lưu dữ liệu và đóng ứng dụng
 
 - Theo BookingService Simple, giao dịch bán/hủy và thay đổi danh mục thông thường nằm trong RAM; tầng ứng dụng chịu trách nhiệm lưu khi thoát. Pricing là ngoại lệ ghi ngay. Không tự thêm save sau mỗi giao dịch.
 - ApplicationContext quản lý saveAll; lưu các Repository nghiệp vụ đã nạp hợp lệ, gồm User/Movie/Room/Seat/Showtime/Member/Invoice/Ticket. Không ghi lại bảng quyền chỉ đọc; không cần ghi lại Pricing nếu không có thay đổi chưa lưu.
-- Đề xuất thứ tự lưu theo dependency như load; thứ tự này không bảo đảm nguyên tử. Kiểm tra kết quả từng lần ghi và exception, báo file/nhóm lỗi, không thông báo thành công nếu bất kỳ lần ghi nào thất bại.
+- `saveAll()` ghi theo dependency như load; thứ tự này không bảo đảm nguyên tử. Sau lỗi ghi, khóa lưu tiếp trong phiên, báo tệp lỗi, tệp đã ghi và nguy cơ tệp hiện tại bị thay đổi một phần.
 - MainWindow xử lý closeEvent: nếu lưu thất bại, không tự đóng hoặc bỏ qua lỗi; cho người dùng biết dữ liệu có thể chưa lưu đầy đủ. Không tự ghi lại từ RAM không nhất quán sau rollback lỗi. Không tự reload làm mất thay đổi chưa lưu.
 - Không save khi load thất bại. Không dùng dữ liệu thật để test lỗi ghi. Không hứa phục hồi sau crash: ghi tuần tự nhiều TXT chưa có transaction/backup recovery; lỗi giữa chừng có thể làm dữ liệu không nhất quán. Kiểm thử đóng/mở lại và lỗi ghi là bắt buộc trước nghiệm thu GUI.
 
@@ -232,17 +241,19 @@ Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xó
 - Lỗi toàn vẹn/load/save/rollback: báo chi tiết an toàn, khóa thao tác ghi liên quan; nếu không xác định được RAM còn nhất quán sau lỗi giao dịch, chặn saveAll và yêu cầu xử lý. Không dựa duy nhất vào loại runtime_error để phân biệt, vì Backend chưa có mã lỗi có cấu trúc. Không tự retry thu/hoàn tiền.
 - Xác nhận thu/hoàn tiền tại quầy không phải giao dịch điện tử; nếu thao tác Service thất bại sau xác nhận, thông báo rõ cần đối soát tại quầy, không tự coi tiền đã được đảo ngược.
 
+**Rà soát lưu trữ 02/12/2026:** `FileIO::writeLines()` mở tệp đích bằng `ofstream` và ghi trực tiếp; lỗi giữa chừng có thể cắt tệp. `Repository<T>::save()` gọi FileIO sau serialize; `PricingRepository::update()` chỉ đổi RAM khi ghi thành công, nhưng tệp giá vẫn có thể hỏng nếu FileIO thất bại. Một lượt sửa nhiều giá có thể thành công một phần; GUI báo từng trường đã ghi, đọc lại RAM và khóa sửa tiếp nếu một lần ghi lỗi. Trong ứng dụng, lỗi này cũng gọi `ApplicationContext::blockSaving()`. `saveAll()` ghi tám tệp tuần tự, dừng và khóa sau lỗi; đã ghi trước đó không được rollback. `MainWindow::closeEvent` báo lỗi và giữ cửa sổ mở; chưa kiểm thử tương tác đóng thật vì target GUI chưa build. Đề xuất Backend tối thiểu cho giai đoạn sau: FileIO ghi tệp tạm rồi thay thế an toàn, kiểm tra flush/close; để bảo đảm nhiều tệp cùng nhất quán cần thêm journal/backup và quy trình phục hồi được thiết kế riêng. Chưa có cơ chế đó, không tự nhận lưu nguyên tử hoặc phục hồi được sau crash.
+
 ## 6. API gap và giới hạn hiện tại
 
 | Vấn đề | Cách xử lý |
 |---|---|
-| Invoice trả const Invoice* nhưng getTicketAt hiện không const | Xác minh Model hiện tại; nếu chưa có đường đọc hợp lệ, báo gap, không const_cast hoặc truy cập Repository từ View |
-| Không có API tra cứu Ticket trực tiếp hoặc preview hoàn tiền riêng | Chỉ dùng dữ liệu vé được phép truy cập qua API hợp lệ; báo gap nếu luồng hủy không thể hoàn chỉnh |
+| G01: Invoice trả const Invoice* nhưng getTicketAt hiện không const | Đã tích hợp `InvoiceService::getInvoiceTickets()` vào chi tiết hóa đơn; test GUI 16/16 PASS với Repository thực trong thư mục tạm. Không const_cast hoặc truy cập Repository từ View |
+| G02: tra cứu và xem trước hủy | Đã tích hợp `previewCancellation()`/`CancellationSummary` với `TICKET_CANCEL`; test GUI 30/30 PASS. Đổi mã xóa lý do/xác nhận/preview; Backend kiểm tra lại khi hủy, kể cả sau thay đổi bên ngoài |
 | Không có API hỏi trước khóa sơ đồ | Gọi thao tác SeatService, xử lý từ chối; không sao chép helper private |
-| Không có số vé theo phim trong ReportService | Không tự tính; bỏ/đánh dấu cột chưa hỗ trợ |
+| G03: số vé SOLD theo phim | Đã tích hợp `getMovieSoldTicketCount()` vào ReportView với cùng kỳ `[from,to)`; test GUI 16/16 PASS, không tự đếm tại GUI |
 | Không có API quản trị quyền, xóa Staff/Member, đổi điểm | Không thêm chức năng giả |
 | ID lớn nhất đã xóa có thể được cấp lại | Không cache ID như danh tính vĩnh viễn qua thay đổi dữ liệu |
-| Lỗi rollback/ghi TXT giữa chừng | Chưa có cơ chế phục hồi giao dịch; báo lỗi và bảo vệ dữ liệu |
+| G05: lỗi giao dịch/ghi TXT giữa chừng | Exception bán/hủy và lỗi ghi giá/lưu gọi `blockSaving()`; MainWindow khóa trang ngay, khóa vẫn giữ sau logout/login. Context 20/20 PASS, PricingView 18/18, BookingView 23/23, CancellationView 30/30. Chưa mô phỏng rollback thất bại qua GUI hoặc kiểm thử closeEvent thật; ghi đa file chưa nguyên tử. Cần phối hợp Hoàng về View ghi Bước 06–11 |
 
 Nếu gap cản trở chức năng bắt buộc, Codex báo API cần bổ sung, lý do, quyền và ảnh hưởng; chờ nhóm duyệt trước khi sửa Backend. Ghi gap và trạng thái vào KeHoachRefactorUI.md, không cần file riêng.
 
@@ -252,7 +263,7 @@ Nếu gap cản trở chức năng bắt buộc, Codex báo API cần bổ sung,
 - Kiểm tra quyền mặc định và quyền tùy chỉnh, đăng xuất/phiên hết hiệu lực, dữ liệu rỗng, false/null/exception.
 - CRUD danh mục, bật/tắt, lịch sử tham chiếu, giá, bán/hủy, undo, hóa đơn OWN/ALL, báo cáo và làm mới liên màn hình.
 - Kiểm tra giao dịch RAM, lưu khi thoát, mở lại, lỗi load/save, không ghi đè dữ liệu thật; test rollback lỗi còn thiếu phải được ghi nhận.
-- Chạy hồi quy Backend (mốc 473 PASS theo báo cáo tích hợp) và GUI; ghi kết quả thực tế, không coi mốc cũ là kết quả mới.
+- Chạy hồi quy Backend (mốc mới 528 PASS cho 11 Service sau G03; mốc sau G02 là 512 PASS) và GUI; ghi kết quả thực tế, không coi mốc cũ là kết quả mới.
 
 ## 8. Nguồn tham chiếu và ưu tiên
 

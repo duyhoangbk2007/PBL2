@@ -1,27 +1,40 @@
 #pragma once
-#include "SalesHistoryAdapter.h"
+
 #include <QWidget>
+
 class AuthService;
 class BookingService;
+class ApplicationContext;
 class InvoiceService;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
-class QTableWidget;
+class QPlainTextEdit;
+class QPushButton;
 
 class TicketCancellationView : public QWidget
 {
 public:
-    explicit TicketCancellationView(BookingService& booking, InvoiceService& invoices, AuthService& auth);
+    explicit TicketCancellationView(BookingService& booking, InvoiceService& invoices, AuthService& auth,
+                                    ApplicationContext* context = nullptr);
+    void refresh();
+
 private:
     void lookup();
-    void confirm(const SalesHistory::Invoice& invoice, const SalesHistory::TicketLine& ticket);
+    void updateSubmit();
+    void cancel();
+
     AuthService& auth;
     BookingService& booking;
-    InvoiceService& invoices;
-    bool storageError = false;
-    QCheckBox* preview;
+    ApplicationContext* context;
     QLineEdit* query;
-    QLabel *status, *invoiceInfo;
-    QTableWidget* tickets;
+    QPlainTextEdit* reason;
+    QPushButton* submit;
+    QLabel* status;
+    QLabel* invoiceInfo;
+    QCheckBox* refunded;
+    QString previewedTicketId;
+    bool canCancel = false;
+    bool inProgress = false;
+    bool locallyBlocked = false;
 };

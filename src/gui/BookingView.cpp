@@ -244,6 +244,7 @@ BookingView::BookingView(ApplicationContext& context)
     summary->addWidget(cash);
     notice->setTextFormat(Qt::PlainText);
     notice->setWordWrap(true);
+    notice->setObjectName("catalogStatus");
     layout->addWidget(notice);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(cancel);
@@ -499,7 +500,8 @@ void BookingView::loadSeats()
 
     if (!availability.verified) {
         notice->setText(
-            "Không thể xác minh trạng thái ghế.");
+            "Không có ghế khả dụng hoặc suất chiếu không hợp lệ. "
+            "Không thể xác nhận ghế đã bán chỉ từ danh sách rỗng.");
         return;
     }
 
@@ -735,6 +737,8 @@ bool BookingView::quote()
 
         estimate->setText(total->text());
 
+        review->setToolTip("BookingSummary chỉ trả tiền thực trả từng vé; giá gốc, giảm và điểm từng vé chưa có API preview.");
+
         student->setVisible(hasStudent);
 
         student->setText(
@@ -797,12 +801,13 @@ void BookingView::setStep(int step)
               (step < 3 || (age->isChecked() && cash->isChecked() &&
                             (!student->isVisible() || student->isChecked())));
 
-    next->setEnabled(dataReady && canContinue && !bookingInProgress && !bookingStorageError);
+    next->setEnabled(dataReady && canContinue && !bookingInProgress && !bookingStorageError &&
+                     !ctx.isSavingBlocked());
 }
 
 void BookingView::advance()
 {
-    if (bookingInProgress || bookingStorageError) {
+    if (bookingInProgress || bookingStorageError || ctx.isSavingBlocked()) {
         return;
     }
     if (!ctx.catalogError.isEmpty() ||
@@ -945,11 +950,10 @@ void BookingView::advance()
     bookingInProgress = true;
     next->setEnabled(false);
 
+    std::string invoiceId;
+    bool success = false;
     try {
-        std::string invoiceId;
-
-        const bool success =
-            ctx.booking.createBooking(
+        success = ctx.booking.createBooking(
                 showtimeId,
                 items,
                 memberId,
@@ -957,38 +961,15 @@ void BookingView::advance()
                 cash->isChecked(),
                 invoiceId
             );
-
-        if (!success || invoiceId.empty()) {
-            bookingInProgress = false;
-            notice->setText(
-                "Không thể hoàn tất giao dịch. "
-                "Vui lòng kiểm tra lại thông tin.");
-
-            setStep(3);
-            return;
-        }
-
-        bookingInProgress = false;
-        // Giao dịch đã hoàn thành.
-        // Xóa lựa chọn cũ và tải lại danh sách.
-        populateMovies();
-        setStep(0);
-
-        notice->setText(
-            "Bán vé thành công. "
-            "Mã hóa đơn: " +
-            QString::fromStdString(invoiceId)
-        );
-
     } catch (const std::exception& ex) {
         bookingInProgress = false;
         bookingStorageError = true;
+        ctx.blockSaving();
         notice->setText(
             "Giao dịch gặp lỗi: " +
             QString::fromUtf8(ex.what()) +
-            "\nNếu có lỗi ghi dữ liệu, "
-            "không thực hiện lại giao dịch "
-            "trước khi kiểm tra hóa đơn và vé."
+            "\nĐã khóa bán vé và lưu dữ liệu do không xác minh được trạng thái rollback. "
+            "Cần đối soát hóa đơn và vé."
         );
 
         // Không tự thử lại giao dịch.
@@ -996,7 +977,28 @@ void BookingView::advance()
     } catch (...) {
         bookingInProgress = false;
         bookingStorageError = true;
-        notice->setText("Giao dịch gặp lỗi không xác định. Kiểm tra hóa đơn và vé trước khi thử lại.");
+        ctx.blockSaving();
+        notice->setText("Giao dịch gặp lỗi không xác định. Đã khóa bán vé và lưu dữ liệu; cần đối soát hóa đơn và vé.");
         next->setEnabled(false);
     }
+    if (bookingStorageError || ctx.isSavingBlocked()) { return; }
+    bookingInProgress = false;
+    if (!success || invoiceId.empty()) {
+        bookingStorageError = true;
+        notice->setText("Giao dịch chưa hoàn tất. Không thử lại khi chưa đối soát việc thu tiền và hóa đơn.");
+        next->setEnabled(false);
+        return;
+    }
+    const QString completedId = QString::fromStdString(invoiceId);
+    QString refreshWarning;
+    try {
+        populateMovies();
+    } catch (const std::exception&) {
+        refreshWarning = " Không thể làm mới danh mục; hãy mở lại màn hình trước giao dịch tiếp theo.";
+    } catch (...) {
+        refreshWarning = " Không thể làm mới danh mục; hãy mở lại màn hình trước giao dịch tiếp theo.";
+    }
+    setStep(0);
+    notice->setText("Bán vé thành công trong RAM. Mã hóa đơn: " + completedId +
+                    ". Ứng dụng sẽ thử lưu khi đóng." + refreshWarning);
 }

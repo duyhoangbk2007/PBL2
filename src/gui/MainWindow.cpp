@@ -15,16 +15,19 @@
 #include "../business/AuthService.h"
 
 #include <QButtonGroup>
+#include <QCloseEvent>
 #include <QFile>
 #include <QFrame>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QStringList>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace {
@@ -54,9 +57,6 @@ const Page navigation[] = {
 
 bool canOpen(const AuthService& auth, const QString& permission)
 {
-    if (permission == "TICKET_CANCEL" && !auth.isAdmin()) {
-        return false;
-    }
     if (auth.hasPermission(permission.toStdString())) {
         return true;
     }
@@ -127,7 +127,7 @@ QWidget* createPage(const Page& page, QWidget* content)
 
 MainWindow::MainWindow(ApplicationContext& context, const QString& startupError, QWidget* parent)
     : QMainWindow(parent), context(context), auth(context.auth), login(new LoginView(auth, startupError)),
-      screens(new QStackedWidget)
+      screens(new QStackedWidget), startupFailed(!startupError.isEmpty())
 {
     setWindowTitle("PBL2 Cinema");
     resize(1280, 820);
@@ -138,7 +138,40 @@ MainWindow::MainWindow(ApplicationContext& context, const QString& startupError,
 
     setCentralWidget(screens);
     screens->addWidget(login);
+    context.setWriteBlockedHandler([this] {
+        if (pages) {
+            pages->setEnabled(false);
+            currentTitle->setText("Giao dịch lỗi — đã khóa mọi thao tác ghi và lưu; cần đối soát dữ liệu.");
+        }
+    });
     connect(login, &LoginView::authenticated, this, &MainWindow::openSession);
+    auto* sessionTimer = new QTimer(this);
+    connect(sessionTimer, &QTimer::timeout, this, [this] {
+        if (screens->currentWidget() != login && auth.getCurrentUser() == nullptr) {
+            closeSession();
+        }
+    });
+    sessionTimer->start(1000);
+}
+
+MainWindow::~MainWindow()
+{
+    context.setWriteBlockedHandler({});
+}
+
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+    if (!startupFailed) {
+        const QString error = context.saveAll();
+        if (!error.isEmpty()) {
+            QMessageBox::critical(this, "Không thể lưu dữ liệu",
+                                  error + "\nỨng dụng vẫn mở. Ngừng thao tác ghi, sao lưu thư mục TXT hiện tại "
+                                          "và đối soát dữ liệu trước khi mở lại; không thử lưu lại trong phiên này.");
+            event->ignore();
+            return;
+        }
+    }
+    event->accept();
 }
 
 void MainWindow::openSession()
@@ -163,12 +196,20 @@ void MainWindow::openSession()
     main->addWidget(pages, 1);
     row->addLayout(main, 1);
     screens->setCurrentWidget(shell);
+    if (context.isSavingBlocked()) {
+        pages->setEnabled(false);
+        currentTitle->setText("Giao dịch lỗi — đã khóa mọi thao tác ghi và lưu; cần đối soát dữ liệu.");
+    }
 }
 
 void MainWindow::closeSession()
 {
     auth.logout();
     QWidget* shell = screens->currentWidget();
+    if (shell == login) {
+        login->reset();
+        return;
+    }
     shell->setEnabled(false);
     screens->setCurrentWidget(login);
     screens->removeWidget(shell);
@@ -277,14 +318,14 @@ QWidget* MainWindow::createSidebar()
             });
         } else if (page.permission == "PRICING_VIEW") {
             if (context.pricingError.isEmpty()) {
-                content = new PricingManagementView(context.pricing, auth);
+                content = new PricingManagementView(context.pricing, auth, &context);
             } else {
                 content = label(context.pricingError, "description");
             }
         } else if (page.permission == "INVOICE_VIEW_OWN") {
             content = new InvoiceHistoryView(context.invoices, auth);
         } else if (page.permission == "TICKET_CANCEL") {
-            content = new TicketCancellationView(context.booking, context.invoices, auth);
+            content = new TicketCancellationView(context.booking, context.invoices, auth, &context);
         } else if (page.permission == "REPORT_VIEW") {
             content = new ReportView(context.reports, auth);
         } else if (page.permission == "TICKET_SELL") {
@@ -323,7 +364,7 @@ QWidget* MainWindow::createSidebar()
         const int index = pages->addWidget(createPage(page, content));
         buttons->addButton(button, index);
         button->setProperty("permission", page.permission);
-        if (auth.isStaff() && page.permission == "TICKET_SELL") {
+        if (page.permission == "TICKET_SELL") {
             landing = index;
         }
     }
@@ -335,6 +376,10 @@ QWidget* MainWindow::createSidebar()
         currentTitle->setText("Quyền truy cập");
     } else {
         connect(buttons, &QButtonGroup::idClicked, this, [this, buttons](int index) {
+            if (auth.getCurrentUser() == nullptr) {
+                closeSession();
+                return;
+            }
             auto* button = buttons->button(index);
             const auto permission = button->property("permission").toString();
             if (canOpen(auth, permission)) {
@@ -349,6 +394,21 @@ QWidget* MainWindow::createSidebar()
                     if (auto* booking = current->findChild<BookingView*>()) {
                         booking->refresh();
                     }
+                } else if (permission == "INVOICE_VIEW_OWN") {
+                    if (auto* invoices = dynamic_cast<InvoiceHistoryView*>(
+                            current->findChild<QWidget*>("invoiceHistory"))) {
+                        invoices->refresh();
+                    }
+                } else if (permission == "REPORT_VIEW") {
+                    if (auto* reports = dynamic_cast<ReportView*>(
+                            current->findChild<QWidget*>("reportView"))) {
+                        reports->refresh();
+                    }
+                } else if (permission == "TICKET_CANCEL") {
+                    if (auto* cancellation = dynamic_cast<TicketCancellationView*>(
+                            current->findChild<QWidget*>("ticketCancellation"))) {
+                        cancellation->refresh();
+                    }
                 } else if (permission == "SEAT_VIEW") {
                     if (auto* map = current->findChild<SeatMapView*>("seatMap")) {
                         map->refresh();
@@ -358,7 +418,9 @@ QWidget* MainWindow::createSidebar()
                         shows->refresh();
                     }
                 } else if (permission == "STAFF_VIEW") {
-                    current->findChild<StaffManagementView*>()->refresh();
+                    if (auto* staffView = current->findChild<StaffManagementView*>()) {
+                        staffView->refresh();
+                    }
                 } else if (permission == "MEMBER_VIEW") {
                     if (auto* members = current->findChild<MemberManagementView*>()) {
                         members->refresh();
@@ -391,13 +453,13 @@ QWidget* MainWindow::createHeader()
         name->setWordWrap(true);
         name->setToolTip(name->text());
         account->addWidget(name);
-        const QString role = auth.isAdmin() ? "ADMIN" : "STAFF";
+        const QString role = user->getRole() == UserRole::ADMIN ? "ADMIN" : "STAFF";
         auto* identity = label(QString::fromStdString(user->getUsername()) + " · " + role, "accountStatus");
         identity->setWordWrap(true);
         account->addWidget(identity);
     }
     row->addLayout(account);
-    auto* avatar = label(auth.isAdmin() ? "A" : "S", "avatar");
+    auto* avatar = label(user && user->getRole() == UserRole::ADMIN ? "A" : "S", "avatar");
     avatar->setFixedSize(36, 36);
     avatar->setAlignment(Qt::AlignCenter);
     row->addWidget(avatar);

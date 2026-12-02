@@ -38,8 +38,12 @@ inline SeatAvailability loadAvailability(
     SeatAvailability result;
 
     // BookingService chịu trách nhiệm xác định ghế trống.
-    const std::vector<Seat*> seats =
+    const std::vector<const Seat*> seats =
         service.getAvailableSeats(showtimeId);
+
+    if (seats.empty()) {
+        return result;
+    }
 
     for (const Seat* seat : seats) {
         if (seat != nullptr) {
@@ -50,7 +54,7 @@ inline SeatAvailability loadAvailability(
 
     // Chỉ dùng khi các điều kiện nạp dữ liệu và
     // suất chiếu đã được kiểm tra ở phía gọi.
-    result.verified = true;
+    result.verified = !result.availableIds.empty();
 
     return result;
 }

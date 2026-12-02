@@ -35,6 +35,7 @@ public:
                    AuthService& authService);
 
     const Invoice* findInvoiceById(const std::string& invoiceId);
+    std::vector<const Ticket*> getInvoiceTickets(const std::string& invoiceId);
     std::vector<const Invoice*> getInvoiceHistory(const std::string& from,
                                                   const std::string& to,
                                                   const std::string& staffId = "",

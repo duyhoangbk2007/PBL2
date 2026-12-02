@@ -1,10 +1,10 @@
 # ReportService
 
-> Trạng thái: CHỐT MARKDOWN — đã triển khai và hoàn thành trong phạm vi kiểm thử ngày 30/11/2026.
+> Trạng thái: G03 đã CHỐT MARKDOWN, triển khai khớp mã nguồn và kiểm thử trong phạm vi bài test hiện có ngày 02/12/2026; ReportView chưa tích hợp API mới.
 
 ## 1. Tổng quan
 
-ReportService thuộc Business Logic, thống kê dữ liệu đã nạp, không CRUD, không ghi TXT. Cơ sở: commit `893689f` nhánh `refactor/Kiet`, `business_rules.md` mục 1 và 6, thiết kế đã thống nhất. Ưu tiên code đơn giản, không map/unordered_map.
+ReportService thuộc Business Logic, thống kê dữ liệu đã nạp, không CRUD, không ghi TXT. G03 đã triển khai để đếm vé còn SOLD theo từng phim trong kỳ lập hóa đơn. Cơ sở: commit `893689f` nhánh `refactor/Kiet`, `business_rules.md` mục 1 và 6, thiết kế đã thống nhất. Ưu tiên code đơn giản, không map/unordered_map.
 
 File liên quan: `src/business/ReportService.h`, `src/business/ReportService.cpp`, IRepository, Invoice, Ticket, Movie, Showtime, AuthService, DateTime, Validator.
 
@@ -46,11 +46,14 @@ DIP qua interface, DI qua constructor. GUI → BLL → DAL → DATA được gi�
 | getSoldTicketCount | int |
 | getCancelledTicketCount | int |
 | getMovieRevenue | double |
+| getMovieSoldTicketCount (G03, đã triển khai) | int |
 | getTopMovies | vector<const Movie*> |
 
-Một constructor và một hàm tự do compareMovieRevenue. Tất cả nghiệp vụ public yêu cầu REPORT_VIEW (getActualRevenue gián tiếp). Khoảng [from,to); tổng bán theo createdAt, hoàn theo cancelledAt, thuần = bán - hoàn; đếm vé bán gồm vé đã hủy, vé đôi tính một vé. Doanh thu phim chỉ vé còn SOLD theo kỳ lập hóa đơn. Top giảm dần doanh thu, hòa theo mã tăng dần; chỉ phim có vé phù hợp.
+Một constructor và một hàm tự do compareMovieRevenue. Tất cả nghiệp vụ public yêu cầu REPORT_VIEW (getActualRevenue gián tiếp). Khoảng [from,to); tổng bán theo createdAt, hoàn theo cancelledAt, thuần = bán - hoàn; `getSoldTicketCount()` đếm vé tạo trong kỳ kể cả đã hủy. Doanh thu phim và G03 chỉ xét vé còn SOLD thuộc hóa đơn lập trong kỳ; vé đôi tính một vé. Top giảm dần doanh thu, hòa theo mã tăng dần; chỉ phim có vé phù hợp. Quy tắc G03 phù hợp `business_rules.md` mục 6, không có mâu thuẫn về cách đếm.
 
-## 4. Mã nguồn đã chốt
+## 4. Mã nguồn đã triển khai
+
+Hai khối mã dưới đây khớp nguyên văn với `ReportService.h/.cpp` sau G03; bảy API cũ, constructor, năm thuộc tính và năm helper giữ nguyên.
 
 ### 4.1. ReportService.h
 
@@ -106,6 +109,9 @@ public:
     double getMovieRevenue(const std::string& movieId,
                            const std::string& from,
                            const std::string& to);
+    int getMovieSoldTicketCount(const std::string& movieId,
+                                const std::string& from,
+                                const std::string& to);
     std::vector<const Movie*> getTopMovies(const std::string& from,
                                           const std::string& to,
                                           int limit);
@@ -440,6 +446,39 @@ double ReportService::getMovieRevenue(const string& movieId,
     return calculateMovieRevenue(movieId, from, to, hasSoldTicket);
 }
 
+int ReportService::getMovieSoldTicketCount(const string& movieId,
+                                            const string& from,
+                                            const string& to)
+{
+    authService.requirePermission("REPORT_VIEW");
+    validateRange(from, to);
+    requireLoadedData(true);
+    validateReportData(true);
+    if (movieRepo.findById(movieId) == nullptr)
+    {
+        throw invalid_argument("Khong tim thay phim: " + movieId);
+    }
+    int soldCount = 0;
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* ticket = ticketRepo.getAt(i);
+        const Invoice* invoice = ticket->getInvoice();
+        const Showtime* showtime = ticket->getShowtime();
+        if (ticket->getStatus() != TicketStatus::SOLD ||
+            showtime->getMovieId() != movieId ||
+            invoice->getCreatedAt() < from || invoice->getCreatedAt() >= to)
+        {
+            continue;
+        }
+        if (soldCount == numeric_limits<int>::max())
+        {
+            throw runtime_error("So ve ban cua phim vuot gioi han");
+        }
+        soldCount++;
+    }
+    return soldCount;
+}
+
 vector<const Movie*> ReportService::getTopMovies(const string& from,
                                                 const string& to,
                                                 int limit)
@@ -740,6 +779,29 @@ Quyền -> khoảng -> load cả 4 repo -> đối chiếu
 
 requireLoadedData(true) yêu cầu Movie. findById kiểm tra tồn tại, không yêu cầu phim active. Cờ hasSoldTicket là biến cục bộ để truyền tham chiếu, không cần dùng sau khi tính. Helper thực hiện lọc và cộng.
 
+### 5.13a. getMovieSoldTicketCount() — G03 đã triển khai
+
+**Tổng quan:**
+
+Nhận `movieId`, `from`, `to`; trả `int` số Ticket còn SOLD của phim có `Invoice::createdAt` trong `[from,to)`. Yêu cầu `REPORT_VIEW`; phim không tồn tại hoặc kỳ sai ném `invalid_argument`, thiếu dữ liệu/toàn vẹn sai hoặc tràn bộ đếm ném `runtime_error`. Kỳ hợp lệ không có vé phù hợp trả 0. Không sửa Model hay ghi TXT.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Kiểm tra REPORT_VIEW -> validateRange(from,to)
+  -> requireLoadedData(true) -> validateReportData(true)
+  -> tìm movieId: không có? invalid_argument
+  -> soldCount = 0; duyệt toàn bộ TicketRepository
+       vé không SOLD / khác phim / Invoice trước from hoặc từ to trở đi? -> bỏ qua
+       soldCount == INT_MAX? -> runtime_error
+       còn lại -> soldCount++
+  -> trả soldCount
+```
+
+**Giải thích chi tiết từng đoạn code:**
+
+`requirePermission("REPORT_VIEW")` kiểm tra quyền trước dữ liệu. `validateRange`, `requireLoadedData(true)` và `validateReportData(true)` dùng lại kiểm tra đầu vào, bốn Repository và toàn vẹn toàn tập, kể cả ngoài kỳ; sau đó các con trỏ Ticket–Invoice–Showtime trong vòng lặp đã hợp lệ. `movieRepo.findById(movieId)` kiểm tra phim tồn tại, không loại phim inactive. `soldCount` bắt đầu 0. Vòng `for` dùng `count()/getAt()`; điều kiện `||` bỏ qua vé CANCELLED, phim khác hoặc hóa đơn ngoài `[from,to)`, đúng bộ lọc của `calculateMovieRevenue()`. Mỗi Ticket phù hợp tăng một lần, kể cả vé ghế đôi; không cộng tiền hoặc xét `cancelledAt`. So `numeric_limits<int>::max()` trước `++` theo `getSoldTicketCount()` để không tràn `int`. `return` chỉ trả số đếm, không gọi add/update/remove/save.
+
 ### 5.14. getTopMovies()
 
 **Tổng quan:**
@@ -762,12 +824,12 @@ limit <= 0 là lỗi. ranking lưu pair phim/doanh thu; mỗi phim gọi helper 
 
 ## 6. Nội dung thay đổi và điểm cần chốt
 
-- 5 thuộc tính, 5 private, 7 public, 1 constructor, 1 hàm tự do. Bỏ requireReportAccess và validateInvoice; kiểm tra quyền trực tiếp, kiểm tra dữ liệu tập trung.
+- Sau G03: 5 thuộc tính, 5 private, 8 public, 1 constructor, 1 hàm tự do. Bảy API cũ, constructor và các helper giữ nguyên; chỉ thêm một API public.
 - Tổng bán nay yêu cầu cả Invoice, Ticket, Showtime đã load. Mọi báo cáo từ chối dữ liệu hóa đơn/vé lỗi kể cả ngoài kỳ. Ngưỡng tuyệt đối 0.000001 tiền hoàn và 0.00001 tổng gốc.
 - Kiểm tra mỗi vé xuất hiện đúng một lần trong danh sách liên kết; giả định Repository đảm bảo ID duy nhất. Không sửa Model để thêm const cho getTicketAt.
 - Duyệt liên kết Invoice–Ticket và đối chiếu ngược từ TicketRepository; không quét toàn bộ TicketRepository cho từng Invoice. Giữ tính từng phim, không dùng map. getActualRevenue kiểm tra hai lần. Chi phí duyệt có thể lớn với dữ liệu nhiều, nhất là getAt trên danh sách liên kết.
 - Chuyển kiểm tra Movie vào validateReportData(true), phát hiện liên kết mất ngay cả khi danh mục phim rỗng. Giữ <limits> và kiểm tra tràn int theo quyết định người dùng; giữ <utility> cho pair, bỏ make_pair.
-- API top trả const Movie*, GUI phải tương thích. Không thay đổi TXT, không sửa BookingService đang DRAFT.
+- API top trả const Movie*, GUI phải tương thích. G03 chỉ đọc dữ liệu, không thay đổi TXT; hai khối mã ở mục 4 đã khớp nguyên văn với source sau G03.
 
 ## 7. Kiểm thử
 
@@ -775,7 +837,7 @@ limit <= 0 là lỗi. ranking lưu pair phim/doanh thu; mỗi phim gọi helper 
 
 | Nhóm | Ca kiểm thử |
 |---|---|
-| Quyền | Chưa login, ADMIN thiếu REPORT_VIEW, STAFF có REPORT_VIEW, tài khoản vô hiệu hóa; cả 7 API |
+| Quyền | Bảy API cũ: chưa login, thiếu/có REPORT_VIEW, tài khoản vô hiệu hóa; G03 đã kiểm tra riêng các trạng thái này cho API thứ 8 |
 | Đầu vào | from/to sai, bằng nhau, đảo thứ tự; limit 0/âm; mã phim không tồn tại |
 | Load | Từng repo chưa load; báo cáo thường không cần Movie |
 | Dòng tiền | Kỳ rỗng, bán/hoàn cùng kỳ và khác kỳ, doanh thu âm, biên from/to |
@@ -786,13 +848,14 @@ limit <= 0 là lỗi. ranking lưu pair phim/doanh thu; mỗi phim gọi helper 
 | Hủy | SOLD có dữ liệu hủy, CANCELLED sai thời điểm/mã/lý do/tiền hoàn, enum sai |
 | Phạm vi | Dữ liệu lỗi ngoài kỳ vẫn bị từ chối; Movie mất liên kết; top với danh mục rỗng và vé tham chiếu phim mất phải throw; danh mục rỗng và không có vé trả vector rỗng |
 | Chỉ đọc | Kiểu const, không thay đổi dữ liệu, không gọi save/add/update/remove |
+| G03 — 16 test mới | Đã kiểm tra quyền, từng Repository chưa load, kỳ sai và biên `[from,to)`, phim không tồn tại/rỗng/inactive, vé SOLD/CANCELLED đúng phim, vé đôi và giá 0, liên kết sai/dữ liệu lỗi ngoài kỳ, nhất quán với doanh thu/top, chỉ đọc. Chưa kiểm thử tràn `int` hoặc mọi dạng liên kết sai |
 
-Kết quả thực tế ngày 30/11/2026: ReportService **Passed: 46, Failed: 0, Total: 46**; hồi quy riêng 9 Service đã hoàn thành **394/394 PASS**. Tổng 10 Service **440/440 PASS**, tất cả exit code 0. Mã nguồn `.h/.cpp` khớp hai khối code đã chốt 100%; chưa kiểm thử tích hợp ReportService với Invoice/Ticket/Showtime/Movie Repository thật, chưa tạo được liên kết Ticket trùng qua API Model. Fake Repository chứa trùng con trỏ Ticket không bị ReportService phát hiện vì thiết kế giả định Repository bảo đảm ID duy nhất. Chưa kiểm chứng tràn `double`, tràn bộ đếm `int` hoặc chính xác tại hai ngưỡng sai số.
+Kết quả thực tế ngày 30/11/2026 trước G03: ReportService **Passed: 46, Failed: 0, Total: 46**; hồi quy riêng 9 Service đã hoàn thành **394/394 PASS**. Tổng 10 Service **440/440 PASS**, tất cả exit code 0. Mã nguồn `.h/.cpp` khi đó khớp hai khối code đã chốt 100%; chưa kiểm thử tích hợp ReportService với Invoice/Ticket/Showtime/Movie Repository thật, chưa tạo được liên kết Ticket trùng qua API Model. Fake Repository chứa trùng con trỏ Ticket không bị ReportService phát hiện vì thiết kế giả định Repository bảo đảm ID duy nhất. Chưa kiểm chứng tràn `double`, tràn bộ đếm `int` hoặc chính xác tại hai ngưỡng sai số.
+
+Kết quả G03 ngày 02/12/2026: `.h/.cpp` khớp nguyên văn mục 4; biên dịch C++17 thành công. `tests/test_report_service.cpp` đạt **62 PASS, 0 FAIL, TOTAL 62, exit code 0**, gồm **46 test cũ** và **16 test G03**. Hồi quy **11/11 Service: 528 PASS, 0 FAIL, TOTAL 528**, mọi exit code 0. Test ReportService dùng fake Repository; chưa kiểm chứng tích hợp Repository thực, chưa kiểm thử tràn `int` vì không khả thi để tạo hơn `INT_MAX` vé, và chưa mô phỏng mọi dạng liên kết sai nếu phải phá encapsulation Model. ReportView chưa gọi API mới, nên chưa nghiệm thu toàn bộ G03 trên GUI.
 
 ## 8. Bàn giao
 
-1. Đọc và CHỐT MARKDOWN.
-2. Codex triển khai đúng mục 4, kiểm tra biên dịch C++17.
-3. Đã viết test và chạy hồi quy 10 Service: 440/440 PASS, tất cả exit code 0; hoàn thành ReportService trong phạm vi đã kiểm thử.
-4. Cập nhật tài liệu tiến độ, Task_Kiet, PhanCongCongViec, business_rules; BookingService vẫn DRAFT, chưa triển khai.
-5. Người dùng kiểm tra diff, commit/push. Không tự sửa code hoặc Git trước khi chốt.
+1. Đã CHỐT MARKDOWN và triển khai 7 API cũ; mốc kiểm thử ReportService 46/46 PASS, hồi quy 10 Service 440/440 PASS ngày 30/11/2026.
+2. G03 đã CHỐT MARKDOWN và triển khai, không thay đổi hành vi 7 API cũ; hai file nguồn khớp mục 4.
+3. Đã biên dịch C++17; ReportService 62/62 PASS (46 cũ + 16 G03), hồi quy 11 Service 528/528 PASS, mọi exit code 0. ReportView chưa tích hợp API mới; chưa đánh dấu Bước 13B DONE.
