@@ -115,22 +115,34 @@ bool testPeople(MainWindow& window, ApplicationContext& context)
 {
     auto* staff = page(window, "STAFF_VIEW");
     auto* table = staff->findChild<QTableWidget*>();
-    if (table->rowCount() != 3 || !snapshot(window, "nhan-vien")) {
+    if (table->rowCount() != 3 || table->columnCount() != 4 || !snapshot(window, "nhan-vien") ||
+        staff->findChild<QLabel*>("staffResultCount")->text() != "3 / 3 nhân viên") {
         return false;
     }
+    const auto* admin = context.auth.getCurrentUser();
+    if (!admin) { return false; }
+    const std::string adminLogin = admin->getUsername();
+    const std::string adminPassword = admin->getPassword();
     if (!modalAction(staff, "Thêm nhân viên", [](QDialog* dialog) {
-        const auto fields = dialog->findChildren<QLineEdit*>();
-        if (fields.size() != 3 || fields[2]->echoMode() != QLineEdit::Password) {
+        auto* name = dialog->findChild<QLineEdit*>("staffNameInput");
+        auto* username = dialog->findChild<QLineEdit*>("staffUsernameInput");
+        auto* password = dialog->findChild<QLineEdit*>("staffPasswordInput");
+        auto* confirm = dialog->findChild<QLineEdit*>("staffPasswordConfirm");
+        if (!name || !username || !password || !confirm ||
+            password->echoMode() != QLineEdit::Password || confirm->echoMode() != QLineEdit::Password) {
             return false;
         }
-        fields[0]->setText("Nhan vien moi");
-        fields[1]->setText("newcashier");
-        fields[2]->setText("private-test-password");
-        dialog->accept();
-        return true;
+        name->setText("Nhan vien moi");
+        username->setText("newcashier");
+        password->setText("private-test-password");
+        confirm->setText(password->text());
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return !dialog->isVisible();
     }) || table->rowCount() != 4 ||
         !context.staff.findStaffByUsername("newcashier") ||
-        table->item(3, 2)->text() != "newcashier") {
+        table->item(3, 1)->text() != "newcashier" ||
+        !context.auth.login("newcashier", "private-test-password") ||
+        !context.auth.login(adminLogin, adminPassword)) {
         return false;
     }
     for (int row = 0; row < table->rowCount(); ++row) {
@@ -140,74 +152,112 @@ bool testPeople(MainWindow& window, ApplicationContext& context)
             }
         }
     }
-    if (!modalAction(staff, "Thêm nhân viên", [](QDialog* dialog) {
-        const auto fields = dialog->findChildren<QLineEdit*>();
-        fields[0]->setText("Duplicate");
-        fields[1]->setText("newcashier");
-        fields[2]->setText("another-password");
-        dialog->accept();
+    table->selectRow(3);
+    if (!modalAction(staff, "Chi tiết", [](QDialog* dialog) {
+        if (dialog->windowTitle() != "Chi tiết nhân viên" || dialog->findChild<QLineEdit*>()) {
+            return false;
+        }
+        for (const auto* label : dialog->findChildren<QLabel*>()) {
+            if (label->text().contains("private-test-password")) { return false; }
+        }
         return true;
+    })) { return false; }
+    if (!modalAction(staff, "Sửa", [](QDialog* dialog) {
+        auto* password = dialog->findChild<QLineEdit*>("staffPasswordInput");
+        auto* confirm = dialog->findChild<QLineEdit*>("staffPasswordConfirm");
+        if (!password || !confirm || !password->text().isEmpty()) { return false; }
+        password->setText("updated-private-password");
+        confirm->setText(password->text());
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return !dialog->isVisible();
+    }) || context.auth.login("newcashier", "private-test-password") ||
+        !context.auth.login("newcashier", "updated-private-password") ||
+        !context.auth.login(adminLogin, adminPassword)) { return false; }
+    if (!modalAction(staff, "Thêm nhân viên", [](QDialog* dialog) {
+        dialog->findChild<QLineEdit*>("staffNameInput")->setText("Duplicate");
+        dialog->findChild<QLineEdit*>("staffUsernameInput")->setText("newcashier");
+        dialog->findChild<QLineEdit*>("staffPasswordInput")->setText("another-password");
+        dialog->findChild<QLineEdit*>("staffPasswordConfirm")->setText("another-password");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("staffFormError")->text().isEmpty();
     }) || table->rowCount() != 4) {
         return false;
     }
     if (!modalAction(staff, "Thêm nhân viên", [](QDialog* dialog) {
-        const auto fields = dialog->findChildren<QLineEdit*>();
-        fields[0]->setText("Invalid password");
-        fields[1]->setText("invalidcashier");
-        fields[2]->clear();
-        dialog->accept();
-        return true;
+        dialog->findChild<QLineEdit*>("staffNameInput")->setText("Invalid password");
+        dialog->findChild<QLineEdit*>("staffUsernameInput")->setText("invalidcashier");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("staffFormError")->text().isEmpty();
     }) || table->rowCount() != 4 || context.staff.findStaffByUsername("invalidcashier")) {
         return false;
     }
-    const auto* admin = context.auth.getCurrentUser();
-    if (!admin) { return false; }
-    const std::string adminLogin = admin->getUsername();
-    const std::string adminPassword = admin->getPassword();
+    if (!modalAction(staff, "Thêm nhân viên", [](QDialog* dialog) {
+        dialog->findChild<QLineEdit*>("staffNameInput")->setText("Wrong confirmation");
+        dialog->findChild<QLineEdit*>("staffUsernameInput")->setText("wrongconfirm");
+        dialog->findChild<QLineEdit*>("staffPasswordInput")->setText("private-password");
+        dialog->findChild<QLineEdit*>("staffPasswordConfirm")->setText("different-password");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("staffFormError")->text().isEmpty();
+    }) || table->rowCount() != 4 || context.staff.findStaffByUsername("wrongconfirm")) {
+        return false;
+    }
     const bool revoked = modalAction(staff, "Thêm nhân viên", [&](QDialog* dialog) {
-        const auto fields = dialog->findChildren<QLineEdit*>();
-        fields[0]->setText("Revoked session");
-        fields[1]->setText("revokedcashier");
-        fields[2]->setText("private-password");
+        dialog->findChild<QLineEdit*>("staffNameInput")->setText("Revoked session");
+        dialog->findChild<QLineEdit*>("staffUsernameInput")->setText("revokedcashier");
+        dialog->findChild<QLineEdit*>("staffPasswordInput")->setText("private-password");
+        dialog->findChild<QLineEdit*>("staffPasswordConfirm")->setText("private-password");
         context.auth.logout();
-        dialog->accept();
-        return true;
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("staffFormError")->text().isEmpty();
     });
     const bool denied = table->rowCount() == 4;
     if (!context.auth.login(adminLogin, adminPassword) || !revoked || !denied ||
         context.staff.findStaffByUsername("revokedcashier")) {
         return false;
     }
-    auto* query = staff->findChild<QLineEdit*>();
+    auto* query = staff->findChild<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
     query->setText("cashier");
-    if (table->isRowHidden(0) || !table->isRowHidden(1)) {
+    if (table->isRowHidden(0) || !table->isRowHidden(1) ||
+        staff->findChild<QLabel*>("staffResultCount")->text() != "2 / 4 nhân viên") {
+        return false;
+    }
+    query->setText("khong-co-nhan-vien");
+    if (staff->findChild<QLabel*>("staffResultCount")->text() != "0 / 4 nhân viên" ||
+        !staff->findChild<QLabel*>("empty")->isVisible()) {
         return false;
     }
     query->clear();
     table->selectRow(0);
     if (!modalAction(staff, "Sửa", [](QDialog* dialog) {
-        auto fields = dialog->findChildren<QLineEdit*>();
-        if (fields.size() != 2) {
-            return false;
-        }
-        fields[0]->setText("Nhan vien moi");
-        fields[1]->setText("cashier2");
-        dialog->accept();
-        return true;
-    }) || !context.staff.findStaffByUsername("cashier2")) {
+        if (!dialog->findChild<QLineEdit*>("staffPasswordInput")->text().isEmpty()) { return false; }
+        dialog->findChild<QLineEdit*>("staffNameInput")->setText("Nhan vien moi");
+        dialog->findChild<QLineEdit*>("staffUsernameInput")->setText("cashier2");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return !dialog->isVisible();
+    }) || !context.staff.findStaffByUsername("cashier2") ||
+        !context.auth.login("cashier2", adminPassword) ||
+        !context.auth.login(adminLogin, adminPassword)) {
         return false;
     }
     table->selectRow(2);
     confirmDeletion(QMessageBox::No);
-    button(staff, "Vô hiệu hóa")->click();
+    button(staff, "Bật / tắt")->click();
     if (!context.staff.findStaffById("USR0004")->isActive()) {
         return false;
     }
     confirmDeletion(QMessageBox::Yes);
-    button(staff, "Vô hiệu hóa")->click();
+    button(staff, "Bật / tắt")->click();
     if (context.staff.findStaffById("USR0004")->isActive()) {
         return false;
     }
+    if (context.auth.login("second", adminPassword) ||
+        !context.auth.login(adminLogin, adminPassword)) { return false; }
+    table->selectRow(2);
+    confirmDeletion(QMessageBox::Yes);
+    button(staff, "Bật / tắt")->click();
+    if (!context.staff.findStaffById("USR0004")->isActive() ||
+        !context.auth.login("second", adminPassword) ||
+        !context.auth.login(adminLogin, adminPassword)) { return false; }
     auto* members = page(window, "MEMBER_VIEW");
     table = members->findChild<QTableWidget*>();
     if (!table || table->rowCount() != 2 || !snapshot(window, "thanh-vien")) {

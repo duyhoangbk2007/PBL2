@@ -23,7 +23,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 07 | RoomManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 08 | SeatMapView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 09 | ShowtimeManagementView | Hoàng | REVIEW: View và test đã sửa; chờ GUI tích hợp, kiểm tra trực quan và refresh Booking |
-| 10 | StaffManagementView | Hoàng | TODO |
+| 10 | StaffManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp, kiểm tra trực quan và xác nhận phiên đăng nhập khi khóa tài khoản |
 | 11 | MemberManagementView | Hoàng | TODO |
 | 12 | PricingManagementView | Kiệt | TODO |
 | 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | TODO |
@@ -94,8 +94,12 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 **Trạng thái Bước 09: REVIEW (02/12/2026).** `ShowtimeManagementView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng; `git diff --check` sạch. `tests/test_showtime_service.cpp` đạt **58 PASS, 0 FAIL**; `tests/test_showtime_repository.cpp` đạt **85 PASS, 0 FAIL**; hồi quy MovieService **41 PASS**, RoomService **43 PASS**, SeatService **43 PASS**. Tổng năm bài test **270 PASS, 0 FAIL**. Target `test_gui_navigation` và `pbl2_gui` vẫn build thất bại do API cũ trong `test_navigation.cpp`, `SalesHistoryAdapter.cpp`, `InvoiceHistoryView.cpp` và `TicketCancellationView.cpp`, ngoài phạm vi Bước 09. Chưa chạy test GUI tích hợp, kiểm tra trực quan hoặc xác nhận refresh BookingView; cần phối hợp Kiệt và chưa đánh dấu DONE. `ShowtimeRepository.md` và wireframe v8 còn mô tả ShowtimeService chưa hoàn thiện kiểm tra lịch sử/vé SOLD; ghi nhận để cập nhật riêng sau, không sửa hai tài liệu trong bước này.
 
 ### 10 – StaffManagementView
-- [ ] Danh sách, tìm, thêm/sửa, setStaffActive hai chiều theo STAFF_DEACTIVATE; không hiển thị mật khẩu, giữ credential khi sửa hồ sơ nếu không đổi mật khẩu; không đổi role/xóa Staff/quản lý Admin.
+- [x] Đã refactor `StaffManagementView.h/.cpp` và phần Staff trong `tests/GUI/test_catalog.cpp`: danh sách, tìm kiếm, số kết quả, trạng thái rỗng, xem chi tiết, thêm/sửa, khóa/mở khóa qua `StaffService::setStaffActive(id, active)` thay cho `deactivateStaff()`.
+- [x] Dùng Permission-only; không hiển thị credential; giữ mật khẩu cũ khi sửa hồ sơ mà không đổi mật khẩu, giữ dữ liệu form khi `false`/exception; chỉ quản lý STAFF, không đổi role hoặc xóa tài khoản.
+- [ ] Chạy test GUI tích hợp, kiểm tra trực quan và xác nhận hành vi phiên đăng nhập khi tài khoản đang dùng bị khóa sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: username trùng, dữ liệu sai, inactive/reactivate, login tương ứng, thiếu quyền.
+
+**Trạng thái Bước 10: REVIEW (02/12/2026).** `StaffManagementView.cpp` và `test_catalog.cpp` biên dịch thành công; `git diff --check` sạch. Bảy bộ test Backend chạy đạt **317 PASS, 0 FAIL**: StaffService **32**, AuthService **31**, UserRepository **69**, MovieService **41**, RoomService **43**, SeatService **43**, ShowtimeService **58** PASS; mỗi bộ **0 FAIL**. Target `test_gui_navigation` và `pbl2_gui` vẫn build thất bại do lời gọi `isAdmin()`/`isStaff()` cũ và kiểu `Invoice*` không còn phù hợp tại `test_navigation.cpp`, `SalesHistoryAdapter.cpp`, `InvoiceHistoryView.cpp`, `TicketCancellationView.cpp` ngoài phạm vi Bước 10. Chưa chạy test GUI tích hợp hoặc kiểm tra trực quan. Cần phối hợp Kiệt kiểm tra hành vi phiên đăng nhập khi tài khoản đang dùng bị khóa; chưa đánh dấu DONE.
 
 ### 11 – MemberManagementView
 - [ ] Danh sách, tìm mã/điện thoại, thêm/sửa tên và điện thoại; điểm chỉ đọc, mới 0 điểm; không thêm email/xóa/đổi điểm.

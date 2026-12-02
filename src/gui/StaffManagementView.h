@@ -3,16 +3,21 @@
 
 class StaffService;
 class AuthService;
+class QLabel;
 
 class StaffManagementView : public CatalogView
 {
     Q_OBJECT
 public:
     StaffManagementView(StaffService& service, AuthService& auth);
-    void refresh();
+    void refresh(const QString& preferredId = {});
 private:
     void form(bool creating);
     void filter() override;
-    void deactivate();
+    void detail();
+    void toggleActive();
     StaffService& service;
+    AuthService& auth;
+    QLabel* resultCount;
+    QLabel* emptyState;
 };
