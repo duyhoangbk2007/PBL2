@@ -12,6 +12,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDateTimeEdit>
+#include <QDateEdit>
 #include <memory>
 #include <QLineEdit>
 #include <QLabel>
@@ -409,6 +410,16 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
         return false;
     }
     search->clear();
+    auto* showing = movies->findChild<QComboBox*>("movieShowingFilter");
+    auto* resultCount = movies->findChild<QLabel*>("movieResultCount");
+    if (!showing || !resultCount || resultCount->text() != "3 / 3 phim") {
+        return false;
+    }
+    showing->setCurrentIndex(1);
+    if (resultCount->text().isEmpty()) { return false; }
+    showing->setCurrentIndex(2);
+    if (resultCount->text().isEmpty()) { return false; }
+    showing->setCurrentIndex(0);
     for (const bool expected : {false, true}) {
         table->selectRow(0);
         confirmDeletion(QMessageBox::Yes);
@@ -419,11 +430,11 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
     QTimer::singleShot(0, [] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         dialog->findChild<QLineEdit*>()->setText("Phim sau cập nhật");
-        dialog->accept();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });
     button(movies, "Sửa")->click();
     if (context.movies.findMovieById("MOV0001")->getTitle() != "Phim sau cập nhật" ||
-        table->item(0, 1)->text() != "Phim sau cập nhật") {
+        !table->item(0, 1)->text().contains("Phim sau cập nhật")) {
         return false;
     }
     table->selectRow(1);
@@ -444,23 +455,29 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
     if (context.movies.findMovieById("MOV0003") || table->rowCount() != 2) {
         return false;
     }
-    QTimer::singleShot(0, [] {
+    bool invalidFormKeptOpen = false;
+    QTimer::singleShot(0, [&] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        dialog->accept();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        invalidFormKeptOpen = dialog->isVisible() &&
+            !dialog->findChild<QLabel*>("movieFormError")->text().isEmpty();
+        dialog->reject();
     });
     button(movies, "Thêm phim")->click();
-    if (table->rowCount() != 2) { return false; }
+    if (!invalidFormKeptOpen || table->rowCount() != 2) { return false; }
     QTimer::singleShot(0, [] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         const auto fields = dialog->findChildren<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
         fields[0]->setText("Phim mới");
         fields[1]->setText("Tâm lý");
-        fields[2]->setText("2026-01-01");
-        fields[3]->setText("2099-12-31");
-        dialog->accept();
+        const auto dates = dialog->findChildren<QDateEdit*>();
+        if (dates.size() != 2) { dialog->reject(); return; }
+        dates[0]->setDate(QDate(2026, 1, 1));
+        dates[1]->setDate(QDate(2099, 12, 31));
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });
     button(movies, "Thêm phim")->click();
-    if (table->rowCount() != 3 || table->item(2, 1)->text() != "Phim mới" ||
+    if (table->rowCount() != 3 || !table->item(2, 1)->text().contains("Phim mới") ||
         !context.movies.findMovieById(table->item(2, 0)->text().toStdString())) {
         return false;
     }

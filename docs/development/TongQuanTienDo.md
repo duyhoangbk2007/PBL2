@@ -159,6 +159,8 @@ Mỗi Service đi theo thứ tự rà soát → thiết kế → CHỐT MARKDOWN
 
 ### Giai đoạn 05 – Tích hợp Backend và GUI
 
+**Tiến độ GUI Bước 06 – MovieManagementView (REVIEW, 02/12/2026):** Đã refactor View và cập nhật `tests/GUI/test_catalog.cpp`; `MovieManagementView.cpp` và `test_catalog.cpp` biên dịch thành công. `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Target GUI tích hợp vẫn lỗi build ở thành phần ngoài phạm vi Bước 06, nên chưa chạy test GUI tích hợp hoặc kiểm tra trực quan. Nghiệm thu hoàn toàn sau khi tích hợp các thành phần liên quan; chưa đánh dấu DONE. Chi tiết tại [KeHoachRefactorUI.md](../src(docs)/gui/KeHoachRefactorUI.md).
+
 - [ ] Rà soát Business – UI Contract.
 - [ ] Thống nhất API giữa Hoàng và Kiệt.
 - [ ] Kết nối giao diện Qt với các Business Service.

@@ -19,7 +19,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 03 | ApplicationContext, CMake, main | Kiệt | REVIEW: Context đạt; GUI đầy đủ còn lỗi ở View/adapter cũ |
 | 04 | Auth, LoginView, MainWindow | Kiệt | TODO |
 | 05 | CatalogView và thành phần chung | Kiệt | TODO |
-| 06 | MovieManagementView | Hoàng | TODO |
+| 06 | MovieManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 07 | RoomManagementView | Hoàng | TODO |
 | 08 | SeatMapView | Hoàng | TODO |
 | 09 | ShowtimeManagementView | Hoàng | TODO |
@@ -31,7 +31,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 15 | TicketCancellationView | Kiệt | TODO |
 | 16 | Kiểm thử tích hợp | Hoàng và Kiệt | TODO |
 
-Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệt phụ trách `ApplicationContext`, `MainWindow`, CMake, `main.cpp`, script và thành phần GUI dùng chung; Hoàng chỉ sửa View/test ở Bước 06–11. Hai người thống nhất trước khi đổi API hoặc file dùng chung, review trước khi merge. Nhánh làm việc **dự kiến** là `refactor/kiet-ui` và `refactor/hoang-ui`, cùng tách từ **một commit nền** trên `refactor/ui`; chưa coi hai nhánh này đã được tạo.
+Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệt phụ trách `ApplicationContext`, `MainWindow`, CMake, `main.cpp`, script và thành phần GUI dùng chung; Hoàng chỉ sửa View/test ở Bước 06–11. Hai người thống nhất trước khi đổi API hoặc file dùng chung, review trước khi merge. Checkout Bước 06 đã xác nhận nhánh làm việc `refactor/hoang-ui`; `refactor/kiet-ui` và commit nền chung cần đối chiếu khi tích hợp, chưa ghi là đã xác nhận trong checkout này.
 
 ## 3. Checklist triển khai và nghiệm thu
 
@@ -64,8 +64,11 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 - Nghiệm thu: resize/điều hướng ổn định, widget nhất quán, không dữ liệu giả.
 
 ### 06 – MovieManagementView
-- [ ] Danh sách, tìm tên, đang/sắp chiếu, thêm/sửa/xóa/bật tắt qua MovieService; ID do Service cấp; form đủ trường Model theo Contract.
+- [x] Đã refactor `MovieManagementView.h/.cpp`, cập nhật `tests/GUI/test_catalog.cpp`: danh sách, tìm tên, lọc đang/sắp chiếu, thêm/sửa/xóa/bật tắt qua MovieService; ID do Service cấp, form đủ trường Model theo Contract.
+- [ ] Chạy test GUI tích hợp và kiểm tra trực quan sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: CRUD, dữ liệu sai, phim có liên kết bị từ chối đúng nghiệp vụ; refresh lựa chọn suất.
+
+**Trạng thái Bước 06: REVIEW (02/12/2026).** `MovieManagementView.cpp` và `test_catalog.cpp` đã biên dịch thành công trong các target CMake tương ứng; `tests/test_movie_service.cpp` chạy đạt **41 PASS, 0 FAIL, Total 41**. Target `pbl2_gui` và `test_gui_navigation` vẫn build thất bại do API cũ trong các thành phần GUI ngoài phạm vi Bước 06, nên chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan. Chỉ nghiệm thu hoàn toàn sau khi tích hợp các thành phần liên quan và chạy các kiểm tra còn thiếu; chưa đánh dấu DONE.
 
 ### 07 – RoomManagementView
 - [ ] Danh sách, thêm/sửa/xóa, setRoomActive; tên, kích thước, trạng thái; mở sơ đồ khi có quyền, không tự sửa ghế.

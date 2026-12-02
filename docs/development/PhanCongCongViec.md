@@ -24,6 +24,8 @@ GUI áp dụng Vibe Coding theo [AGENTS.md](../../AGENTS.md). Yêu cầu kỹ th
 
 Bước 13 gồm 13A và 13B nhưng vẫn là **một bước**; kế hoạch có tổng cộng **16 bước**. Kiệt và Hoàng được triển khai song song các View độc lập. Thống nhất trước khi đổi public API, Permission, định dạng TXT hoặc thành phần GUI dùng chung; vấn đề Backend được báo cáo, không tự sửa hoặc bypass. Không sửa chồng chéo module.
 
+**Phối hợp Bước 06 (REVIEW, 02/12/2026):** Hoàng đã refactor `MovieManagementView.h/.cpp` và cập nhật `tests/GUI/test_catalog.cpp`. Hai file `.cpp` biên dịch thành công; MovieService test đạt **41 PASS, 0 FAIL**. Kiệt tiếp tục phụ trách các thành phần GUI dùng chung và lỗi build ngoài phạm vi Bước 06; sau khi tích hợp cần chạy test GUI và kiểm tra trực quan trước khi nghiệm thu. Chưa đánh dấu DONE.
+
 ## 3. Git và phối hợp
 
-Nhánh tích hợp chung: `refactor/ui`. Hai nhánh làm việc dự kiến: `refactor/kiet-ui` và `refactor/hoang-ui`, **cùng tách từ một commit nền tảng** trên `refactor/ui` sau khi thống nhất. Mỗi người chỉ sửa phạm vi được giao, đồng bộ nhánh có kiểm tra xung đột, review code/test/tài liệu trước khi merge vào nhánh tích hợp; không làm việc trực tiếp trên `main`. Trạng thái bước và kết quả test thực tế được cập nhật trong [KeHoachRefactorUI.md](../src(docs)/gui/KeHoachRefactorUI.md).
+Nhánh tích hợp chung: `refactor/ui`. Checkout Bước 06 đã xác nhận Hoàng đang làm việc trên `refactor/hoang-ui`; nhánh `refactor/kiet-ui` và commit nền chung cần đối chiếu khi tích hợp. Mỗi người chỉ sửa phạm vi được giao, đồng bộ nhánh có kiểm tra xung đột, review code/test/tài liệu trước khi merge vào nhánh tích hợp; không làm việc trực tiếp trên `main`. Trạng thái bước và kết quả test thực tế được cập nhật trong [KeHoachRefactorUI.md](../src(docs)/gui/KeHoachRefactorUI.md).
