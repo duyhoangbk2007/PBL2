@@ -146,6 +146,8 @@ Trạng thái có thể sử dụng:
 
 **Cập nhật G01 InvoiceService (02/12/2026):** `getInvoiceTickets()` đã triển khai khớp 100% Markdown CHỐT; InvoiceService **50 PASS, 0 FAIL, TOTAL 50** gồm 34 test cũ và 16 test mới. Biên dịch C++17 và hồi quy **11/11 Service: 489 PASS, 0 FAIL, TOTAL 489**, mọi exit code 0. G01 được kiểm thử bằng fake Invoice/Ticket Repository; chưa kiểm thử tích hợp Repository thực hoặc lưu nạp TXT. InvoiceHistoryView chưa gọi API mới, nên chưa nghiệm thu toàn bộ luồng chi tiết vé trên GUI.
 
+**Cập nhật G02 BookingService Simple (02/12/2026):** `CancellationSummary`, `previewCancellation()` và helper kiểm tra hủy đã triển khai khớp Markdown CHỐT; giữ hành vi `cancelTicket()` trả `false` khi liên kết sai và kiểm tra lại khi hủy thực tế. BookingService **56 PASS, 0 FAIL, TOTAL 56** gồm 33 test cũ và 23 test G02. Biên dịch C++17 và hồi quy **11/11 Service: 512 PASS, 0 FAIL, TOTAL 512**, mọi exit code 0. Test dùng Repository thật trong fixture tạm và proxy cho trạng thái chưa load/đếm ghi; chưa mô phỏng mọi dạng liên kết sai qua API Model/Repository thông thường. G05 rollback lỗi chưa xử lý; chưa kiểm thử luồng hủy vé qua GUI, Bước 15 chưa DONE.
+
 Mỗi Service đi theo thứ tự rà soát → thiết kế → CHỐT MARKDOWN → code → test → cập nhật tiến độ; đối chiếu quy tắc nghiệp vụ và quy ước code trong `AGENTS.md`. Các phần phụ thuộc Repository chưa refactor, chưa kiểm thử được thực hiện sau khi dependency sẵn sàng, không đánh dấu hoàn thành trước.
 
 ### Giai đoạn 04 – Hoàn thiện Backend

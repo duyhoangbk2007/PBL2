@@ -1,6 +1,6 @@
 # BookingService_Simple
 
-> **Trạng thái: CHỐT MARKDOWN.**
+> **Trạng thái: G02 đã CHỐT MARKDOWN, triển khai khớp mã nguồn và kiểm thử trong phạm vi bài test hiện có ngày 02/12/2026; GUI chưa tích hợp API mới.**
 >
 > Cơ sở: `BookingService.md` trên nhánh `refactor/hoang-backend`, các Repository, Model, `AuthService`, `PricingService` và quy tắc nghiệp vụ hiện tại.
 >
@@ -10,12 +10,13 @@
 
 `BookingService` thuộc tầng Business Logic, chịu trách nhiệm xử lý nghiệp vụ bán vé và hủy vé tại quầy.
 
-Service cung cấp bốn chức năng:
+Service hiện cung cấp năm chức năng, gồm xem trước khả năng hủy vé theo G02:
 
 - Lấy danh sách ghế còn trống của một suất chiếu.
 - Kiểm tra danh sách ghế được chọn và tính tiền.
 - Tạo hóa đơn, tạo vé và cộng điểm thành viên.
 - Hủy vé, ghi nhận hoàn tiền và thu hồi điểm.
+- Xem trước vé, khả năng hủy, tiền hoàn và điểm thu hồi mà không thay đổi dữ liệu (G02 đã triển khai).
 
 Phiên bản Simple chỉ thao tác dữ liệu trong RAM thông qua Repository.
 
@@ -47,6 +48,7 @@ Phiên bản Simple chỉ thao tác dữ liệu trong RAM thông qua Repository.
 - Không xóa Ticket hoặc Invoice.
 - Không thay đổi `Invoice::totalAmount`.
 - Ticket `CANCELLED` không còn chiếm ghế.
+- G02: xem trước dùng `TICKET_CANCEL`, trả thông tin dự kiến chỉ khi dữ liệu liên kết hợp lệ; vé không đủ điều kiện hủy được phân biệt với dữ liệu hỏng. Khi hủy thật, kiểm tra lại toàn bộ điều kiện theo thời điểm mới, không tin kết quả xem trước.
 
 ### Giới hạn của phiên bản Simple
 
@@ -56,6 +58,7 @@ Phiên bản Simple chỉ thao tác dữ liệu trong RAM thông qua Repository.
 - Không lưu TXT ngay sau khi bán hoặc hủy vé.
 - Dữ liệu chưa lưu có thể mất nếu chương trình đóng bất thường.
 - `cancelTicket()` không có rollback giao dịch; không lưu TXT ngay sau thao tác.
+- G02 không thêm `BookingRollbackError`, không sửa `rollbackBooking()`; G05 giữ nguyên Backend và xử lý khóa giao dịch an toàn ở GUI sau. G08 tạm hoãn.
 
 Đây là những giới hạn được chấp nhận khi lựa chọn phiên bản tối giản. Phiên bản này không đáp ứng đầy đủ yêu cầu giao dịch nguyên tử của `business_rules.md`.
 
@@ -118,6 +121,7 @@ Service không tự tạo, không sở hữu và không giải phóng Repository
 | `calculateBooking()` | `TICKET_SELL` |
 | `createBooking()` | `TICKET_SELL` |
 | `cancelTicket()` | `TICKET_CANCEL` |
+| `previewCancellation()` (G02, đã triển khai) | `TICKET_CANCEL` |
 
 Các thao tác tính giá còn chịu kiểm tra `PRICING_VIEW` thông qua `PricingService`.
 
@@ -210,6 +214,10 @@ Việc lưu TXT khi thoát thuộc trách nhiệm của tầng quản lý ứng 
 | BookingSummary | ticketPrices | Giá thực trả từng vé |
 | BookingSummary | totalAmount | Tổng tiền |
 | BookingSummary | earnedPoints | Tổng điểm |
+| CancellationSummary | ticket | Con trỏ mượn `const Ticket*`, mặc định `nullptr` |
+| CancellationSummary | canCancel | Có đủ điều kiện hủy tại thời điểm xem trước, mặc định `false` |
+| CancellationSummary | refundAmount | Tiền dự kiến hoàn, mặc định `0` |
+| CancellationSummary | revokedPoints | Điểm dự kiến thu hồi, mặc định `0` |
 | TicketCalculation | basePrice | Giá gốc |
 | TicketCalculation | discountAmount | Tiền giảm |
 | TicketCalculation | paidAmount | Tiền thực trả |
@@ -238,6 +246,7 @@ Không còn `storageFailed`.
 | isSeatSold | Kiểm tra ghế đã bán |
 | calculateBookingDetails | Kiểm tra và tính giá dùng chung |
 | rollbackBooking | Xóa các Ticket đã thêm theo thứ tự ngược, rồi xóa Invoice trong RAM |
+| canCancelTicket (G02) | Kiểm tra liên kết, trạng thái, thời gian và điểm; `validData` phân biệt liên kết hợp lệ với dữ liệu hỏng mà không đổi kết quả `false` của hủy cũ |
 
 Không còn `saveBookingData()`.
 
@@ -249,10 +258,13 @@ Không còn `saveBookingData()`.
 | calculateBooking | `bool` |
 | createBooking | `bool` |
 | cancelTicket | `bool` |
+| previewCancellation (G02, đã triển khai) | `bool`; xuất `CancellationSummary` |
 
-Giữ nguyên bốn hàm public và các tham số của bản đầy đủ.
+Giữ nguyên chữ ký bốn hàm public cũ; G02 chỉ bổ sung một hàm public.
 
-## 4. Mã nguồn đề xuất
+## 4. Mã nguồn đã triển khai
+
+Hai khối `.h/.cpp` dưới đây khớp nguyên văn với mã nguồn sau G02; constructor, 7 thuộc tính và các hàm không liên quan giữ nguyên.
 
 ### 4.1. BookingService.h
 
@@ -287,6 +299,14 @@ struct BookingSummary
     int earnedPoints = 0;
 };
 
+struct CancellationSummary
+{
+    const Ticket* ticket = nullptr;
+    bool canCancel = false;
+    double refundAmount = 0;
+    int revokedPoints = 0;
+};
+
 class BookingService
 {
 private:
@@ -319,6 +339,9 @@ private:
                          int addedCount,
                          const std::string& invoiceId);
 
+    bool canCancelTicket(Ticket* ticket, const std::string& cancelledAt,
+                         bool& validData);
+
 public:
     BookingService(IRepository<Showtime>& showtimeRepo,
                    IRepository<Seat>& seatRepo,
@@ -345,6 +368,9 @@ public:
     bool cancelTicket(const std::string& ticketId,
                       const std::string& reason,
                       bool refundConfirmed);
+
+    bool previewCancellation(const std::string& ticketId,
+                             CancellationSummary& summary);
 };
 
 #endif
@@ -736,35 +762,14 @@ bool BookingService::createBooking(const string& showtimeId,
     return true;
 }
 
-bool BookingService::cancelTicket(const string& ticketId,
-                                  const string& reason,
-                                  bool refundConfirmed)
+bool BookingService::canCancelTicket(Ticket* ticket, const string& cancelledAt,
+                                     bool& validData)
 {
-    const User& user = authService.requirePermission("TICKET_CANCEL");
-
-    if (!showtimeRepo.isLoaded() ||
-        !seatRepo.isLoaded() ||
-        !ticketRepo.isLoaded() ||
-        !invoiceRepo.isLoaded() ||
-        !memberRepo.isLoaded())
+    validData = false;
+    if (ticket == nullptr)
     {
         return false;
     }
-
-    if (!refundConfirmed ||
-        !Validator::isValidText(reason))
-    {
-        return false;
-    }
-
-    Ticket* ticket = ticketRepo.findById(ticketId);
-
-    if (ticket == nullptr ||
-        ticket->getStatus() != TicketStatus::SOLD)
-    {
-        return false;
-    }
-
     Invoice* invoice = ticket->getInvoice();
     const Showtime* showtime = ticket->getShowtime();
 
@@ -794,23 +799,13 @@ bool BookingService::cancelTicket(const string& ticketId,
         return false;
     }
 
-    string cancelledAt = DateTime::getCurrentDateTime();
-
-    if (!DateTime::isBefore(cancelledAt, showtime->getStartAt()) ||
-        DateTime::isBefore(cancelledAt, invoice->getCreatedAt()))
-    {
-        return false;
-    }
-
     Member* member = nullptr;
 
     if (!invoice->getMemberId().empty())
     {
         member = memberRepo.findById(invoice->getMemberId());
 
-        if (member == nullptr ||
-            invoice->getMember() != member ||
-            member->getPoints() < ticket->getPointsEarned())
+        if (member == nullptr || invoice->getMember() != member)
         {
             return false;
         }
@@ -818,6 +813,58 @@ bool BookingService::cancelTicket(const string& ticketId,
     else if (invoice->getMember() != nullptr)
     {
         return false;
+    }
+
+    validData = true;
+    if (ticket->getStatus() != TicketStatus::SOLD ||
+        !DateTime::isBefore(cancelledAt, showtime->getStartAt()) ||
+        DateTime::isBefore(cancelledAt, invoice->getCreatedAt()) ||
+        (member != nullptr && member->getPoints() < ticket->getPointsEarned()))
+    {
+        return false;
+    }
+
+    return true;
+}
+
+bool BookingService::cancelTicket(const string& ticketId,
+                                  const string& reason,
+                                  bool refundConfirmed)
+{
+    const User& user = authService.requirePermission("TICKET_CANCEL");
+
+    if (!showtimeRepo.isLoaded() ||
+        !seatRepo.isLoaded() ||
+        !ticketRepo.isLoaded() ||
+        !invoiceRepo.isLoaded() ||
+        !memberRepo.isLoaded())
+    {
+        return false;
+    }
+
+    if (!refundConfirmed ||
+        !Validator::isValidText(reason))
+    {
+        return false;
+    }
+
+    Ticket* ticket = ticketRepo.findById(ticketId);
+    if (ticket == nullptr || ticket->getStatus() != TicketStatus::SOLD)
+    {
+        return false;
+    }
+    string cancelledAt = DateTime::getCurrentDateTime();
+    bool validData = false;
+    if (!canCancelTicket(ticket, cancelledAt, validData))
+    {
+        return false;
+    }
+
+    Invoice* invoice = ticket->getInvoice();
+    Member* member = nullptr;
+    if (!invoice->getMemberId().empty())
+    {
+        member = memberRepo.findById(invoice->getMemberId());
     }
 
     Ticket cancelled(
@@ -847,6 +894,43 @@ bool BookingService::cancelTicket(const string& ticketId,
         member->setPoints(member->getPoints() - ticket->getPointsEarned());
     }
 
+    return true;
+}
+
+bool BookingService::previewCancellation(const string& ticketId,
+                                         CancellationSummary& summary)
+{
+    summary = CancellationSummary{};
+    authService.requirePermission("TICKET_CANCEL");
+
+    if (!showtimeRepo.isLoaded() ||
+        !seatRepo.isLoaded() ||
+        !ticketRepo.isLoaded() ||
+        !invoiceRepo.isLoaded() ||
+        !memberRepo.isLoaded())
+    {
+        return false;
+    }
+
+    Ticket* ticket = ticketRepo.findById(ticketId);
+    if (ticket == nullptr)
+    {
+        return false;
+    }
+
+    bool validData = false;
+    bool eligible = canCancelTicket(ticket, DateTime::getCurrentDateTime(), validData);
+    if (!validData)
+    {
+        return false;
+    }
+    summary.ticket = ticket;
+    summary.canCancel = eligible;
+    if (eligible)
+    {
+        summary.refundAmount = ticket->getPaidAmount();
+        summary.revokedPoints = ticket->getPointsEarned();
+    }
     return true;
 }
 ```
@@ -1279,11 +1363,31 @@ Nếu thêm Ticket thứ ba thất bại sau khi đã thêm hai Ticket, Service 
 
 Rollback chỉ áp dụng cho `createBooking()` trong RAM; không có rollback TXT hoặc rollback mới cho `cancelTicket()`.
 
-### 5.8. cancelTicket()
+### 5.8. canCancelTicket() — G02 đã triển khai
+
+**Tổng quan:** Nhận `Ticket* ticket` mượn từ Repository, thời điểm `const string& cancelledAt` và tham chiếu xuất `bool& validData`. Đặt `validData=false` trước mọi kiểm tra; dữ liệu liên kết không hợp lệ hoặc vé không tồn tại trả `false` và giữ cờ này. Sau khi xác nhận liên kết Ticket–Invoice–Showtime–Seat và Invoice–Member, đặt `validData=true`; vé đã hủy, quá giờ hoặc Member thiếu điểm trả `false`, còn vé đủ điều kiện trả `true`. Helper không sửa Model và chỉ được gọi khi các Repository cần thiết đã load; exception từ Repository/DateTime được truyền lên nguyên trạng.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+validData=false
+  ticket null? -> false, validData=false
+  Lấy Invoice, Showtime -> thiếu/sai đối tượng trong Repository hoặc Seat null? -> false, validData=false
+  Tìm đúng địa chỉ Ticket trong Invoice -> thiếu? -> false, validData=false
+  Có memberId? -> Member thiếu hoặc con trỏ khác? -> false, validData=false
+    Không có memberId nhưng con trỏ Member khác null? -> false, validData=false
+  validData=true
+  Ticket không SOLD / đã đến giờ chiếu / trước lúc lập hóa đơn / thiếu điểm? -> false
+  Còn lại -> true
+```
+
+**Giải thích chi tiết từng đoạn code:** `validData = false` xóa kết quả lần gọi trước; `ticket == nullptr` trả `false` trước khi đọc con trỏ. `invoice` và `showtime` là con trỏ mượn; điều kiện `||` kiểm tra null trước khi so con trỏ trong Repository và mã suất, nên không giải tham chiếu null. Vòng `for` đối chiếu địa chỉ `ticket` với từng vé của Invoice, `break` khi tìm thấy; không thấy trả `false`. Nếu có mã Member, `findById()` phải trả cùng đối tượng mà Invoice liên kết; nếu không có mã thì con trỏ Member phải null, sai thì trả `false`. Chỉ sau toàn bộ kiểm tra liên kết mới đặt `validData = true`; điều kiện cuối dùng đúng trạng thái SOLD, hai ranh giới thời gian và số điểm hiện tại của nghiệp vụ cũ. Caller dùng cờ này để không xuất con trỏ dữ liệu hỏng, còn `cancelTicket()` giữ hành vi trả `false` cho mọi từ chối như trước.
+
+### 5.9. cancelTicket() — điều chỉnh G02 đã triển khai
 
 **Tổng quan**
 
-Hủy một Ticket đã bán và thu hồi điểm thành viên nếu có.
+Hủy một Ticket đã bán và thu hồi điểm thành viên nếu có; giữ chữ ký và nghiệp vụ cũ, gọi helper để kiểm tra lại tại thời điểm hủy thực tế.
 
 **Permission:** `TICKET_CANCEL`.
 
@@ -1301,22 +1405,17 @@ Hủy một Ticket đã bán và thu hồi điểm thành viên nếu có.
 **Luồng hoạt động**
 
 ```text
-Kiem tra Permission
+Kiem tra Permission va Repository da load
         |
         v
 Kiem tra ly do va hoan tien
         |
         v
-Tim Ticket
+Tim Ticket -> khong co/khong SOLD: false; lay thoi diem huy moi
         |
         v
-Kiem tra Invoice va Showtime
-        |
-        v
-Kiem tra thoi gian
-        |
-        v
-Kiem tra diem Member
+canCancelTicket(): kiem tra lai lien ket, trang thai, thoi gian, diem
+        | false -> tra false, ke ca khi lien ket hong
         |
         v
 Tao Ticket CANCELLED
@@ -1333,11 +1432,11 @@ Tra ve true
 
 **Giải thích chi tiết**
 
-**1. Kiểm tra Ticket**
+**1. Kiểm tra Permission, dữ liệu và Ticket**
 
-Chỉ chấp nhận Ticket có trạng thái `SOLD`.
+`requirePermission("TICKET_CANCEL")` kiểm tra quyền; năm Repository phải đã load. Thiếu xác nhận hoàn hoặc lý do không hợp lệ trả `false`. `findById(ticketId)` lấy con trỏ mượn; kiểm tra null/trạng thái SOLD sớm như mã cũ. Thời điểm `cancelledAt` được lấy mới tại lần hủy thật, không tái sử dụng kết quả preview. `validData` là biến xuất của helper; `cancelTicket()` chỉ cần kết quả bool vì cả liên kết hỏng và không đủ điều kiện đều phải trả `false` như mã cũ. `canCancelTicket(ticket, cancelledAt, validData)` kiểm tra lại toàn bộ điều kiện; `false` dừng không ghi. Exception từ dependency vẫn truyền lên như cũ.
 
-Kiểm tra Ticket liên kết đúng với Invoice, Showtime và Seat.
+Sau khi helper trả `true`, lấy lại `invoice` từ vé và tìm Member đã được helper xác nhận để dùng khi cập nhật điểm. Đây chỉ là đọc lại con trỏ, không thay điều kiện nghiệp vụ.
 
 **2. Kiểm tra thời gian**
 
@@ -1374,11 +1473,32 @@ Trả `true` khi cập nhật thành công trong RAM.
 
 Không gọi `save()`.
 
+`cancelTicket()` giữ nguyên kết quả hủy hợp lệ và các nhánh trả `false` của mã cũ: không tìm thấy vé, liên kết hỏng, đã hủy, quá giờ, thiếu điểm, thiếu xác nhận hoặc lý do sai. Helper không lưu kết quả preview để dùng lại.
+
+### 5.10. previewCancellation() — G02 đã triển khai
+
+**Tổng quan:** Nhận `ticketId` và `CancellationSummary& summary`; reset output rồi yêu cầu `TICKET_CANCEL`. Trả `false` và giữ summary mặc định khi Repository chưa load, không tìm thấy vé hoặc dữ liệu liên kết không hợp lệ. Trả `true` khi tìm thấy vé có liên kết hợp lệ, với `canCancel` thể hiện khả năng hủy tại thời điểm xem trước. Exception từ dependency truyền lên nguyên trạng; không xuất con trỏ vé hỏng, không sửa dữ liệu.
+
+**Luồng hoạt động chi tiết:**
+
+```text
+Reset summary -> kiểm tra TICKET_CANCEL (thiếu quyền: exception)
+  Năm Repository đã load? không -> false, summary giữ mặc định
+  Tìm ticketId -> không có -> false, summary giữ mặc định
+  canCancelTicket(ticket, thời điểm hiện tại, validData)
+    validData=false -> false, summary giữ mặc định
+    Không đủ điều kiện -> summary.ticket=ticket, canCancel=false, tiền/điểm=0, true
+    Đủ điều kiện -> summary.ticket=ticket, canCancel=true,
+                     refundAmount=paidAmount, revokedPoints=pointsEarned, true
+```
+
+**Giải thích chi tiết từng đoạn code:** Gán `CancellationSummary{}` xóa mọi kết quả xem trước cũ, kể cả khi kiểm tra quyền ném lỗi. `requirePermission` dùng đúng quyền, không kiểm tra role. Điều kiện `||` đọc `isLoaded()` của năm Repository; không tự load. `findById` trả con trỏ mượn hoặc null. `validData` ban đầu là false và chỉ được helper đặt true sau khi kiểm tra liên kết; nếu vẫn false, preview trả false trước khi gán `summary.ticket`. Sau đó `summary.ticket` nhận con trỏ `const Ticket*` và `summary.canCancel` nhận kết quả; vé hợp lệ nhưng không thể hủy vẫn được xem với tiền/điểm mặc định 0. Khi đủ điều kiện, lấy trực tiếp `paidAmount` và `pointsEarned` hiện có; không tính lại tiền hay điểm, không `update()`/`save()`. Preview chỉ là ảnh chụp tại một thời điểm, không bảo đảm lần hủy sau sẽ thành công.
+
 ## 6. So sánh với BookingService đầy đủ
 
 | Nội dung | Bản đầy đủ | Bản Simple |
 |---|---|---|
-| Bốn hàm public | Có | Có |
+| Bốn hàm public cũ | Có | Giữ nguyên; G02 đã thêm `previewCancellation()` |
 | Kiểm tra nghiệp vụ | Có | Có |
 | Phân quyền | Có | Có |
 | Tính giá | Có | Có |
@@ -1463,6 +1583,20 @@ File dự kiến: `tests/test_booking_service.cpp`.
 - [ ] Ghế được bán lại sau khi hủy.
 - [ ] Không gọi `save()`.
 
+### 7.5a. G02 — kế hoạch và kết quả kiểm thử
+
+- [x] `CancellationSummary` có đủ bốn trường, mặc định null/false/0/0; chữ ký API và helper đúng thiết kế; bốn API cũ không đổi.
+- [ ] Chưa đăng nhập, không có `TICKET_CANCEL`, có quyền tùy chỉnh; summary cũ bị reset cả khi bị từ chối.
+- [ ] Mỗi Repository trong năm Repository chưa load: preview trả `false`, summary mặc định, không đọc vé hoặc ghi dữ liệu.
+- [x] Vé không tồn tại: `false`, summary mặc định; vé SOLD hợp lệ: `true`, đúng `const Ticket*`, `canCancel=true`, hoàn đúng `paidAmount`, thu hồi đúng `pointsEarned`.
+- [ ] Vé CANCELLED, suất đã bắt đầu, thời điểm trước khi lập hóa đơn, Member thiếu điểm: `true`, con trỏ vé hợp lệ, `canCancel=false`, tiền/điểm bằng 0.
+- [ ] Thiếu hoặc sai liên kết Invoice/Showtime/Seat, vé không thuộc danh sách Invoice, Member thiếu/sai liên kết: preview trả `false`, summary mặc định, không xuất con trỏ hỏng; `cancelTicket()` vẫn trả `false`.
+- [ ] Sau preview hợp lệ, đổi trạng thái vé, thời gian hoặc điểm Member trước khi hủy; `cancelTicket()` kiểm tra lại và từ chối, không dựa vào preview cũ.
+- [x] Hủy thành công vẫn hoàn toàn bộ tiền, thu hồi đúng điểm, giữ Invoice/Ticket và không lưu TXT; hủy trùng, lý do sai, chưa xác nhận hoàn tiếp tục bị từ chối.
+- [x] Không gọi `add/update/remove/save` trong preview, không sửa Model; đối chiếu G02 với hai khối code Markdown, biên dịch C++17 và chạy lại 33 test BookingService cũ cùng hồi quy Service liên quan.
+
+**Kết quả G02 (02/12/2026):** Biên dịch C++17 thành công; `tests/test_booking_service.cpp` đạt **56 PASS, 0 FAIL, TOTAL 56, exit code 0**, gồm **33 test cũ** và **23 test G02 mới**. Hồi quy **11/11 Service: 512 PASS, 0 FAIL, TOTAL 512**, mọi exit code 0. Test G02 dùng Repository thực trong fixture tạm và proxy cho trường hợp chưa load/đếm lệnh ghi; kiểm tra quyền, reset summary, vé đủ/không đủ điều kiện, hoàn tiền/điểm, không ghi TXT, kiểm tra lại khi hủy và liên kết hỏng tạo bằng `Ticket::unlinkReferences()`. Chưa mô phỏng mọi dạng liên kết sai mà Model/Repository không cho tạo qua API thông thường; chưa xử lý lỗi rollback G05 hoặc kiểm thử hủy vé qua GUI.
+
 ### 7.6. Lưu dữ liệu
 
 - [ ] Bán vé không ghi TXT ngay.
@@ -1494,6 +1628,6 @@ Phiên bản này đơn giản hóa việc xử lý giao dịch bằng cách:
 - Chỉ thao tác dữ liệu trong RAM.
 - Để tầng ứng dụng thực hiện lưu dữ liệu khi thoát.
 
-**Trạng thái:** CHỐT MARKDOWN; đã triển khai và kiểm thử trong phạm vi bài test hiện có. Ngày 01/12/2026, `tests/test_booking_service.cpp` đạt Passed 33, Failed 0, Total 33, exit code 0; hồi quy 10 Service đạt Passed 440, Failed 0, Total 440, mọi exit code 0. Hai khối code `.h/.cpp` ở mục 4 khớp mã nguồn sau khi đồng bộ hai dòng trống dư trong Markdown.
+**Trạng thái:** Bản Simple cùng G02 đã triển khai khớp hai khối mã mục 4 và kiểm thử trong phạm vi test hiện có. Mốc lịch sử ngày 01/12/2026: `tests/test_booking_service.cpp` đạt 33/33 PASS; hồi quy 10 Service đạt 440/440 PASS. Kết quả mới ngày 02/12/2026: BookingService **56/56 PASS** (33 cũ + 23 G02), hồi quy 11 Service **512/512 PASS**, mọi exit code 0. TicketCancellationView chưa tích hợp `previewCancellation()`, nên chưa nghiệm thu luồng hủy vé qua GUI.
 
 **Giới hạn kiểm thử:** Chưa chạy toàn bộ checklist mục 7, đặc biệt các nhánh Repository ném exception hoặc rollback thất bại, tràn số, thời điểm sát giờ chiếu, lưu khi thoát và load lại dữ liệu. Test xác nhận `BookingService` không tự ghi TXT khi bán/hủy; việc tầng ứng dụng lưu khi thoát chưa được kiểm chứng. Các ô chưa đánh dấu ở mục 7 vẫn là công việc chưa kiểm thử.

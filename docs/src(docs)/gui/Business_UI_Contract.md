@@ -165,6 +165,12 @@ struct BookingSummary {
     double totalAmount = 0;
     int earnedPoints = 0;
 };
+struct CancellationSummary {
+    const Ticket* ticket = nullptr;
+    bool canCancel = false;
+    double refundAmount = 0;
+    int revokedPoints = 0;
+};
 ```
 
 | API | Quyền | Trả về |
@@ -172,6 +178,7 @@ struct BookingSummary {
 | `getAvailableSeats(showtimeId)` | TICKET_SELL | vector<const Seat*> |
 | `calculateBooking(showtimeId,items,memberId,summary)` | TICKET_SELL + PRICING_VIEW gián tiếp | bool |
 | `createBooking(showtimeId,items,memberId,ageConfirmed,paymentConfirmed,invoiceId)` | TICKET_SELL + PRICING_VIEW gián tiếp | bool |
+| `previewCancellation(ticketId,summary)` | TICKET_CANCEL | bool; xuất `CancellationSummary&` |
 | `cancelTicket(ticketId,reason,refundConfirmed)` | TICKET_CANCEL | bool |
 
 `items` là const vector<BookingItem>&; `summary` là BookingSummary& đầu ra; `invoiceId` là string& đầu ra. memberId rỗng nếu khách lẻ. TicketType REGULAR/STUDENT.
@@ -180,7 +187,7 @@ getAvailableSeats trả vector rỗng khi chưa load Showtime/Seat/Ticket, suấ
 
 Luồng bán: chọn phim/suất tương lai → lấy ghế còn trống → chọn ghế và loại vé → chọn thành viên tùy chọn → calculateBooking → xác nhận tuổi và thu tiền tại quầy → createBooking → hiển thị mã hóa đơn, làm mới ghế/điểm/lịch sử. Chọn phim/phòng/suất/thành viên qua API VIEW tương ứng; không giả định TICKET_SELL cấp mọi quyền đọc. Ghế đã chọn chỉ là trạng thái UI; undo theo stack lựa chọn gần nhất, đổi suất/bỏ giao dịch xóa lựa chọn. Giá từng vé theo thứ tự items; tính lại khi đổi ghế/loại vé/thành viên. Không tự giữ ghế trong Repository trước khi bán. Chặn nhấn xác nhận lặp; Service tính lại và kiểm tra ghế lúc tạo giao dịch. Không tự đặt ageConfirmed/paymentConfirmed=true nếu chưa xác nhận thực tế. Nhân viên kiểm tra điều kiện học sinh, ghế đôi học sinh cần cả hai đủ điều kiện.
 
-Luồng hủy: tra cứu vé qua dữ liệu được phép xem → hiển thị paidAmount lịch sử nếu API cho phép → nhập lý do → xác nhận hoàn tiền tại quầy → cancelTicket → làm mới ghế, điểm, hóa đơn, báo cáo. Chỉ vé SOLD trước giờ chiếu; hoàn toàn bộ paidAmount và thu hồi pointsEarned do Service xử lý. Không xóa vé/hóa đơn, không đổi totalAmount. Không tự xác nhận refundConfirmed.
+Luồng hủy sau khi GUI tích hợp G02: gọi `previewCancellation(ticketId,summary)` với `TICKET_CANCEL` → chỉ khi trả `true` mới dùng `summary.ticket` dạng const để hiển thị vé → nếu `canCancel=true`, hiển thị `refundAmount` và `revokedPoints` do Service trả → nhập lý do → xác nhận đã hoàn tiền tại quầy → gọi `cancelTicket()` một lần → làm mới ghế, điểm, hóa đơn, báo cáo. Preview trả `false` và reset summary khi không tìm thấy vé, Repository chưa load hoặc liên kết dữ liệu sai; không hiển thị con trỏ cũ hay coi kết quả đó là vé hợp lệ. Với vé hợp lệ nhưng không thể hủy, preview trả `true`, `canCancel=false`, tiền/điểm dự kiến bằng 0; khóa nút hủy. Thiếu quyền ném exception. Chỉ vé SOLD trước giờ chiếu, liên kết hợp lệ và đủ điểm Member mới có thể hủy; Service kiểm tra lại toàn bộ điều kiện khi `cancelTicket()` được gọi, vì preview có thể hết hiệu lực. Hủy hoàn toàn bộ paidAmount, thu hồi pointsEarned, không xóa vé/hóa đơn, không đổi totalAmount và không tự lưu TXT. Không tự xác nhận `refundConfirmed` hoặc tự tính tiền/điểm trong GUI.
 
 Booking chỉ đổi RAM, không save, không storageFailed. Rollback khi thêm Ticket thất bại; nếu rollback ném lỗi, RAM có thể chưa nhất quán. Không báo đã khôi phục hoặc tự thử lại giao dịch; chặn thao tác ghi tiếp và báo lỗi nghiêm trọng để xử lý an toàn. Không tự ghi dữ liệu nghi ngờ khi thoát.
 
@@ -238,7 +245,7 @@ Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xó
 | Vấn đề | Cách xử lý |
 |---|---|
 | Invoice trả const Invoice* nhưng getTicketAt hiện không const | Backend G01 đã bổ sung `InvoiceService::getInvoiceTickets()` và kiểm thử bằng fake Repository; InvoiceHistoryView chưa tích hợp. Dùng API Service này để đọc vé, không const_cast hoặc truy cập Repository từ View |
-| Không có API tra cứu Ticket trực tiếp hoặc preview hoàn tiền riêng | Chỉ dùng dữ liệu vé được phép truy cập qua API hợp lệ; báo gap nếu luồng hủy không thể hoàn chỉnh |
+| G02 đã có `previewCancellation()` nhưng GUI chưa tích hợp | Dùng `CancellationSummary` qua Service với `TICKET_CANCEL`; không truy cập Repository hoặc Model mutable. Kiểm thử luồng hủy GUI trước nghiệm thu Bước 15 |
 | Không có API hỏi trước khóa sơ đồ | Gọi thao tác SeatService, xử lý từ chối; không sao chép helper private |
 | Không có số vé theo phim trong ReportService | Không tự tính; bỏ/đánh dấu cột chưa hỗ trợ |
 | Không có API quản trị quyền, xóa Staff/Member, đổi điểm | Không thêm chức năng giả |
@@ -253,7 +260,7 @@ Nếu gap cản trở chức năng bắt buộc, Codex báo API cần bổ sung,
 - Kiểm tra quyền mặc định và quyền tùy chỉnh, đăng xuất/phiên hết hiệu lực, dữ liệu rỗng, false/null/exception.
 - CRUD danh mục, bật/tắt, lịch sử tham chiếu, giá, bán/hủy, undo, hóa đơn OWN/ALL, báo cáo và làm mới liên màn hình.
 - Kiểm tra giao dịch RAM, lưu khi thoát, mở lại, lỗi load/save, không ghi đè dữ liệu thật; test rollback lỗi còn thiếu phải được ghi nhận.
-- Chạy hồi quy Backend (mốc mới 489 PASS cho 11 Service sau G01; mốc trước G01 là 473 PASS) và GUI; ghi kết quả thực tế, không coi mốc cũ là kết quả mới.
+- Chạy hồi quy Backend (mốc mới 512 PASS cho 11 Service sau G02; mốc sau G01 là 489 PASS) và GUI; ghi kết quả thực tế, không coi mốc cũ là kết quả mới.
 
 ## 8. Nguồn tham chiếu và ưu tiên
 

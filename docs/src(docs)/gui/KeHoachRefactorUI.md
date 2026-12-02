@@ -10,7 +10,7 @@ AI chủ động code GUI, QSS, helper, adapter, CMake, script chạy và test G
 
 ## 2. Tiến độ
 
-Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo yêu cầu ngày 01/12/2026; Bước 03 đã kiểm thử riêng ApplicationContext nhưng target GUI đầy đủ còn lỗi ở các màn hình cũ. Backend đã chạy lại 11 Service sau G01: 489 PASS, 0 FAIL; G01 chưa tích hợp GUI. Tiến độ 2/16 (12,5%). Trạng thái: TODO, IN_PROGRESS, REVIEW, BLOCKED, DONE. Chỉ DONE khi đạt nghiệm thu; bước 13 gồm A/B.
+Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo yêu cầu ngày 01/12/2026; Bước 03 đã kiểm thử riêng ApplicationContext nhưng target GUI đầy đủ còn lỗi ở các màn hình cũ. Backend đã chạy lại 11 Service sau G02: 512 PASS, 0 FAIL; G01 và G02 chưa tích hợp GUI. Tiến độ 2/16 (12,5%). Trạng thái: TODO, IN_PROGRESS, REVIEW, BLOCKED, DONE. Chỉ DONE khi đạt nghiệm thu; bước 13 gồm A/B.
 
 | Bước | Nhiệm vụ | Phụ trách | Trạng thái |
 |---|---|---|---|
@@ -28,7 +28,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 12 | PricingManagementView | Kiệt | REVIEW: test riêng 16/16 PASS; GUI đầy đủ chưa build |
 | 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | 13A REVIEW: 15/15 PASS, Backend G01 xong, GUI chi tiết vé chưa tích hợp; 13B REVIEW: 15/15 PASS, số vé/phim thiếu API |
 | 14 | BookingAdapter, BookingView | Kiệt | REVIEW: test riêng 21/21 PASS; GUI đầy đủ chưa build |
-| 15 | TicketCancellationView | Kiệt | BLOCKED: thiếu API đọc vé/preview hoàn; test an toàn 18/18 PASS |
+| 15 | TicketCancellationView | Kiệt | BLOCKED ở GUI: Backend G02 đã có, View chưa tích hợp; test GUI cũ 18/18 PASS |
 | 16 | Kiểm thử tích hợp | Hoàng và Kiệt | TODO |
 
 Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệt phụ trách `ApplicationContext`, `MainWindow`, CMake, `main.cpp`, script và thành phần GUI dùng chung; Hoàng chỉ sửa View/test ở Bước 06–11. Hai người thống nhất trước khi đổi API hoặc file dùng chung, review trước khi merge. Nhánh làm việc **dự kiến** là `refactor/kiet-ui` và `refactor/hoang-ui`, cùng tách từ **một commit nền** trên `refactor/ui`; chưa coi hai nhánh này đã được tạo.
@@ -132,6 +132,8 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 
 **Kết quả Bước 15 (01/12/2026):** Đã gỡ preview DEMO và mọi nút hủy dựa trên dữ liệu vé không có đường đọc hợp lệ. TicketCancellationView cho nhập mã hóa đơn hoặc vé; mã hóa đơn chỉ hiện tóm tắt qua InvoiceService nếu có quyền đọc, mã vé báo thiếu API. Lý do, xác nhận hoàn và nút gửi đang khóa theo Contract vì không thể kiểm tra vé, điều kiện hủy hoặc số tiền phải hoàn trước thao tác tại quầy. Không gọi `cancelTicket()` từ GUI khi thiếu thông tin này; không tự truy cập Repository/const_cast. Test riêng **18 PASS / 0 FAIL / TOTAL 18, exit 0**: trạng thái BLOCKED/Permission và không ghi TXT ở GUI; trực tiếp kiểm thử BookingService trong fixture với hủy thành công, hủy lặp, vé không tồn tại, suất đã bắt đầu, lý do sai, thiếu xác nhận và thiếu quyền. Hồi quy liên quan **CTest 9/9 PASS, exit 0**. TicketCancellationView/MainWindow biên dịch; `pbl2_gui` **FAIL, exit 1** tại StaffManagementView (Bước 10). Chưa có E2E hủy qua GUI, làm mới các màn hình sau hủy qua GUI hoặc kiểm thử rollback lỗi; trạng thái **BLOCKED** theo G02, không đánh dấu DONE.
 
+**Cập nhật G02 Backend (02/12/2026):** `BookingService::previewCancellation()` và `CancellationSummary` đã triển khai khớp Markdown; BookingService **56/56 PASS** (33 cũ + 23 mới), hồi quy **11/11 Service 512/512 PASS**, mọi exit code 0. Test dùng Repository thật trong fixture tạm và proxy để mô phỏng chưa load/đếm ghi; chưa mô phỏng mọi dạng liên kết sai, chưa xử lý rollback G05 hoặc kiểm thử hủy vé qua GUI. TicketCancellationView chưa gọi API mới, nên Bước 15 vẫn **BLOCKED ở GUI**, chưa DONE.
+
 ### 16 – Kiểm thử tích hợp
 - [ ] Build sạch, chạy script, kiểm tra Qt runtime và data directory; chạy toàn bộ test Backend hiện có và GUI, ghi PASS/FAIL/exit code thật.
 - [ ] E2E: login → tạo danh mục/suất → bán nhiều vé → hóa đơn/báo cáo → hủy → bán lại → đóng/mở → đối chiếu dữ liệu và điểm.
@@ -145,7 +147,7 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 | Mã | Vấn đề | Xử lý |
 |---|---|---|
 | G01 | `InvoiceService::getInvoiceTickets(invoiceId)` đã triển khai, trả `vector<const Ticket*>` theo INVOICE_VIEW_OWN/ALL | Backend hoàn thành trong phạm vi fake Repository: InvoiceService 50/50 PASS (34 cũ + 16 mới), hồi quy 11 Service 489/489 PASS, mọi exit code 0. Chưa kiểm thử tích hợp Invoice/Ticket Repository thực hoặc lưu nạp TXT; InvoiceHistoryView vẫn chỉ hiện tóm tắt, chưa tích hợp API, nên G01 chưa RESOLVED toàn bộ và 13A tiếp tục REVIEW. |
-| G02 | BookingService chỉ có `cancelTicket(id,reason,refundConfirmed)`; InvoiceService không có API đọc `const Ticket*` hoặc preview hoàn/điều kiện hủy | BLOCKED Bước 15: cần API Service tra mã vé có TICKET_CANCEL (và quyền đọc thích hợp), trả snapshot vé gồm hóa đơn, trạng thái, suất, paidAmount/refundAmount và kết quả kiểm tra khả năng hủy hoặc preview hoàn; Service vẫn quyết định cuối cùng khi `cancelTicket()`. GUI khóa nút hủy đến khi có API và test, không bypass qua Repository/Model mutable. |
+| G02 | `BookingService::previewCancellation()` và `CancellationSummary` đã triển khai với `TICKET_CANCEL`; `cancelTicket()` kiểm tra lại điều kiện | Backend hoàn thành trong phạm vi test: BookingService 56/56 PASS (33 cũ + 23 mới), hồi quy 11 Service 512/512 PASS, mọi exit code 0. Chưa mô phỏng mọi dạng liên kết sai hoặc hủy vé qua GUI; TicketCancellationView chưa tích hợp API, nên G02 chưa RESOLVED toàn bộ và Bước 15 chưa DONE. |
 | G03 | ReportService thiếu số vé theo phim | LIMITATION: cột hiển thị `—`; nếu cần số liệu, đề xuất API đọc `getMovieSoldTicketCount(movieId,from,to)` yêu cầu REPORT_VIEW và cùng kiểm tra toàn vẹn như doanh thu phim; không tự tính trong GUI |
 | G04 | Thiếu API preflight khóa sơ đồ | LIMITATION: dùng kết quả SeatService |
 | G05 | Rollback lỗi, ghi TXT không nguyên tử | OPEN: khóa ghi khi nghi bất nhất, test lỗi |

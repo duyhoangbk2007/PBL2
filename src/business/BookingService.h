@@ -28,6 +28,14 @@ struct BookingSummary
     int earnedPoints = 0;
 };
 
+struct CancellationSummary
+{
+    const Ticket* ticket = nullptr;
+    bool canCancel = false;
+    double refundAmount = 0;
+    int revokedPoints = 0;
+};
+
 class BookingService
 {
 private:
@@ -60,6 +68,9 @@ private:
                          int addedCount,
                          const std::string& invoiceId);
 
+    bool canCancelTicket(Ticket* ticket, const std::string& cancelledAt,
+                         bool& validData);
+
 public:
     BookingService(IRepository<Showtime>& showtimeRepo,
                    IRepository<Seat>& seatRepo,
@@ -86,6 +97,9 @@ public:
     bool cancelTicket(const std::string& ticketId,
                       const std::string& reason,
                       bool refundConfirmed);
+
+    bool previewCancellation(const std::string& ticketId,
+                             CancellationSummary& summary);
 };
 
 #endif
