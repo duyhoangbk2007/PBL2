@@ -20,7 +20,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 04 | Auth, LoginView, MainWindow | Kiệt | TODO |
 | 05 | CatalogView và thành phần chung | Kiệt | TODO |
 | 06 | MovieManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
-| 07 | RoomManagementView | Hoàng | TODO |
+| 07 | RoomManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 08 | SeatMapView | Hoàng | TODO |
 | 09 | ShowtimeManagementView | Hoàng | TODO |
 | 10 | StaffManagementView | Hoàng | TODO |
@@ -71,8 +71,11 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 **Trạng thái Bước 06: REVIEW (02/12/2026).** `MovieManagementView.cpp` và `test_catalog.cpp` đã biên dịch thành công trong các target CMake tương ứng; `tests/test_movie_service.cpp` chạy đạt **41 PASS, 0 FAIL, Total 41**. Target `pbl2_gui` và `test_gui_navigation` vẫn build thất bại do API cũ trong các thành phần GUI ngoài phạm vi Bước 06, nên chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan. Chỉ nghiệm thu hoàn toàn sau khi tích hợp các thành phần liên quan và chạy các kiểm tra còn thiếu; chưa đánh dấu DONE.
 
 ### 07 – RoomManagementView
-- [ ] Danh sách, thêm/sửa/xóa, setRoomActive; tên, kích thước, trạng thái; mở sơ đồ khi có quyền, không tự sửa ghế.
+- [x] Đã refactor `RoomManagementView.h/.cpp` và cập nhật phần Room trong `tests/GUI/test_catalog.cpp`: danh sách, thêm/sửa/xóa, `setRoomActive`; tên, kích thước, trạng thái; mở sơ đồ khi có quyền, không tự sửa ghế.
+- [ ] Chạy test GUI tích hợp và kiểm tra trực quan sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: CRUD, thu nhỏ phòng, phòng còn ghế/suất tham chiếu, suất tương lai; refresh danh sách phòng.
+
+**Trạng thái Bước 07: REVIEW (02/12/2026).** `RoomManagementView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng. `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**; hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Target `pbl2_gui` và `test_gui_navigation` vẫn build thất bại do API cũ ở các thành phần GUI ngoài phạm vi Bước 07, nên chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan. Chỉ nghiệm thu hoàn toàn sau khi tích hợp các thành phần liên quan và chạy các kiểm tra còn thiếu; chưa đánh dấu DONE.
 
 ### 08 – SeatMapView
 - [ ] Hàng/cột, ô rỗng, STANDARD/VIP/COUPLE; ghế đôi một mã/một vé; add đúng ownership, sửa loại, xóa theo roomId + seatId.

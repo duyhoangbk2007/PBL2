@@ -496,7 +496,9 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
     if (!detailShown) { return false; }
     auto* rooms = page(window, "ROOM_VIEW");
     table = rooms->findChild<QTableWidget*>();
-    if (!table || table->rowCount() != 2 || !snapshot(window, "phong")) {
+    auto* roomCount = rooms->findChild<QLabel*>("roomResultCount");
+    if (!table || table->rowCount() != 2 || !roomCount ||
+        roomCount->text() != "2 / 2 phòng" || !snapshot(window, "phong")) {
         return false;
     }
     auto* roomSearch = rooms->findChild<QLineEdit*>();
@@ -504,12 +506,17 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
     if (!table->isRowHidden(0) || table->isRowHidden(1)) {
         return false;
     }
+    roomSearch->setText("không có phòng này");
+    if (roomCount->text() != "0 / 2 phòng" ||
+        !rooms->findChild<QLabel*>("empty")->isVisible()) {
+        return false;
+    }
     roomSearch->clear();
     table->selectRow(0);
     QTimer::singleShot(0, [] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         dialog->findChild<QLineEdit*>()->setText("Phòng sau cập nhật");
-        dialog->accept();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });
     button(rooms, "Sửa")->click();
     if (context.rooms.findRoomById("ROM0001")->getName() != "Phòng sau cập nhật" ||
@@ -523,37 +530,54 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
         return false;
     }
     table->selectRow(0);
-    QTimer::singleShot(0, [] {
+    bool shrinkKeptOpen = false;
+    QTimer::singleShot(0, [&] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         const auto dimensions = dialog->findChildren<QSpinBox*>();
         dimensions[0]->setValue(1);
         dimensions[1]->setValue(1);
-        dialog->accept();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        shrinkKeptOpen = dialog->isVisible() &&
+            !dialog->findChild<QLabel*>("roomFormError")->text().isEmpty();
+        dialog->reject();
     });
     button(rooms, "Sửa")->click();
-    if (context.rooms.findRoomById("ROM0001")->getRowCount() != 5 ||
+    if (!shrinkKeptOpen || context.rooms.findRoomById("ROM0001")->getRowCount() != 5 ||
         context.rooms.findRoomById("ROM0001")->getColumnCount() != 8 ||
-        table->item(0, 2)->text() != "5" || table->item(0, 3)->text() != "8") { return false; }
-    QTimer::singleShot(0, [] {
+        table->item(0, 2)->text() != "5 × 8") { return false; }
+    bool invalidRoomKeptOpen = false;
+    QTimer::singleShot(0, [&] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        dialog->accept();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        invalidRoomKeptOpen = dialog->isVisible() &&
+            !dialog->findChild<QLabel*>("roomFormError")->text().isEmpty();
+        dialog->reject();
     });
     button(rooms, "Thêm phòng")->click();
-    if (table->rowCount() != 2) { return false; }
+    if (!invalidRoomKeptOpen || table->rowCount() != 2) { return false; }
     QTimer::singleShot(0, [] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         dialog->findChild<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly)->setText("Phòng mới");
         const auto dimensions = dialog->findChildren<QSpinBox*>();
         dimensions[0]->setValue(4);
         dimensions[1]->setValue(6);
-        dialog->accept();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
     });
     button(rooms, "Thêm phòng")->click();
     if (table->rowCount() != 3 || table->item(2, 1)->text() != "Phòng mới" ||
-        table->item(2, 2)->text() != "4" || table->item(2, 3)->text() != "6" ||
+        table->item(2, 2)->text() != "4 × 6" ||
         !context.rooms.findRoomById(table->item(2, 0)->text().toStdString())) {
         return false;
     }
+    const QString newRoomId = table->item(2, 0)->text();
+    table->selectRow(2);
+    confirmDeletion(QMessageBox::Yes);
+    button(rooms, "Bật / tắt")->click();
+    if (context.rooms.findRoomById(newRoomId.toStdString())->isActive()) { return false; }
+    table->selectRow(2);
+    confirmDeletion(QMessageBox::Yes);
+    button(rooms, "Bật / tắt")->click();
+    if (!context.rooms.findRoomById(newRoomId.toStdString())->isActive()) { return false; }
     roomSearch->setText("Phòng mới");
     if (!table->isRowHidden(0) || table->isRowHidden(2)) { return false; }
     roomSearch->clear();
@@ -562,7 +586,7 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
     QTimer::singleShot(0, [&] {
         auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
         roomDetail = dialog && dialog->windowTitle() == "Chi tiết phòng" &&
-                     dialog->findChildren<QLabel*>().size() >= 5;
+                     dialog->findChildren<QLabel*>().size() >= 4;
         if (dialog) { dialog->reject(); }
     });
     button(rooms, "Chi tiết")->click();

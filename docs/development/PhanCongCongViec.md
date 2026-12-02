@@ -26,6 +26,8 @@ Bước 13 gồm 13A và 13B nhưng vẫn là **một bước**; kế hoạch c�
 
 **Phối hợp Bước 06 (REVIEW, 02/12/2026):** Hoàng đã refactor `MovieManagementView.h/.cpp` và cập nhật `tests/GUI/test_catalog.cpp`. Hai file `.cpp` biên dịch thành công; MovieService test đạt **41 PASS, 0 FAIL**. Kiệt tiếp tục phụ trách các thành phần GUI dùng chung và lỗi build ngoài phạm vi Bước 06; sau khi tích hợp cần chạy test GUI và kiểm tra trực quan trước khi nghiệm thu. Chưa đánh dấu DONE.
 
+**Phối hợp Bước 07 (REVIEW, 02/12/2026):** Hoàng đã refactor `RoomManagementView.h/.cpp` và cập nhật phần Room trong `tests/GUI/test_catalog.cpp`. Hai file `.cpp` biên dịch thành công; RoomService đạt **43 PASS, 0 FAIL**, hồi quy MovieService đạt **41 PASS, 0 FAIL**. Các lỗi build GUI ngoài phạm vi Bước 07 cần được xử lý khi tích hợp với phần Kiệt phụ trách; sau đó chạy test GUI và kiểm tra trực quan trước khi nghiệm thu. Chưa đánh dấu DONE.
+
 ## 3. Git và phối hợp
 
 Nhánh tích hợp chung: `refactor/ui`. Checkout Bước 06 đã xác nhận Hoàng đang làm việc trên `refactor/hoang-ui`; nhánh `refactor/kiet-ui` và commit nền chung cần đối chiếu khi tích hợp. Mỗi người chỉ sửa phạm vi được giao, đồng bộ nhánh có kiểm tra xung đột, review code/test/tài liệu trước khi merge vào nhánh tích hợp; không làm việc trực tiếp trên `main`. Trạng thái bước và kết quả test thực tế được cập nhật trong [KeHoachRefactorUI.md](../src(docs)/gui/KeHoachRefactorUI.md).

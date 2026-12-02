@@ -15,7 +15,7 @@ Hoàng phụ trách các View độc lập ở Bước 06–11 theo [KeHoachRefa
 | Bước | View | Trạng thái |
 |---|---|---|
 | 06 | MovieManagementView | REVIEW: View và `test_catalog.cpp` đã cập nhật; chờ kiểm thử GUI tích hợp và kiểm tra trực quan |
-| 07 | RoomManagementView | Chưa hoàn thành |
+| 07 | RoomManagementView | REVIEW: View và phần Room trong `test_catalog.cpp` đã cập nhật; chờ test GUI tích hợp và kiểm tra trực quan |
 | 08 | SeatMapView | Chưa hoàn thành |
 | 09 | ShowtimeManagementView | Chưa hoàn thành |
 | 10 | StaffManagementView | Chưa hoàn thành |
@@ -25,3 +25,5 @@ Hoàng phụ trách các View độc lập ở Bước 06–11 theo [KeHoachRefa
 Hoàng viết test GUI cho các View được giao và có thể làm song song với Kiệt từ cùng commit nền của `refactor/ui`. Không tự sửa `ApplicationContext`, `MainWindow`, CMake, `main.cpp`, script chạy hoặc helper dùng chung; thống nhất với Kiệt trước khi thay đổi chúng hay public API. Vấn đề Backend được báo cáo thay vì tự sửa hoặc bypass.
 
 **Bước 06 (02/12/2026):** Hai file `.cpp` liên quan (`MovieManagementView.cpp`, `test_catalog.cpp`) đã biên dịch thành công; bài `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Chưa chạy được test GUI tích hợp và chưa kiểm tra trực quan vì target GUI còn lỗi build ở các thành phần ngoài phạm vi Hoàng. Nghiệm thu sau khi Kiệt tích hợp các thành phần GUI liên quan; hiện giữ REVIEW.
+
+**Bước 07 (02/12/2026):** `RoomManagementView.h/.cpp` đã refactor và phần Room trong `tests/GUI/test_catalog.cpp` đã cập nhật. `RoomManagementView.cpp` và `test_catalog.cpp` biên dịch thành công; `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**, hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL**. Target GUI tích hợp còn lỗi build ngoài phạm vi Bước 07, nên chưa chạy test GUI hoặc kiểm tra trực quan. Nghiệm thu sau khi tích hợp các thành phần liên quan; hiện giữ REVIEW.
