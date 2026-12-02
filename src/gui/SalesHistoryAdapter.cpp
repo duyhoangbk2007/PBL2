@@ -175,31 +175,6 @@ InvoiceResult cancellationLookup(const AuthService& auth, const QString& code, b
     return {{State::NotImplemented, "Tra vé và xem trước hoàn tiền thực hiện qua BookingService tại TicketCancellationView."}, {}};
 }
 
-InvoiceResult cancellationLookup(InvoiceService& service, const AuthService& auth, const QString& code, bool preview)
-{
-    Q_UNUSED(preview);
-    if (!auth.hasPermission("TICKET_CANCEL")) { return {denied(), {}}; }
-    const QString key = code.trimmed();
-    if (key.isEmpty()) {
-        return {{State::NotImplemented, "Tra mã vé bằng BookingService::previewCancellation() tại TicketCancellationView."}, {}};
-    }
-    if (!key.startsWith("INV", Qt::CaseInsensitive)) {
-        return {{State::NotImplemented, "Tra mã vé bằng BookingService::previewCancellation() tại TicketCancellationView."}, {}};
-    }
-    try {
-        const auto result = history(service, auth, {{}, key, {}, {}, {}}, false);
-        if (result.status.state != State::Available) { return result; }
-        if (result.invoices.size() != 1 || result.invoices.first().id.compare(key, Qt::CaseInsensitive) != 0) {
-            return {{State::Available, "Không tìm thấy hóa đơn."}, {}};
-        }
-        InvoiceResult visible = result;
-        visible.status.message = "Đây là tóm tắt hóa đơn; tra mã vé và xem trước hoàn tiền tại TicketCancellationView.";
-        return visible;
-    } catch (const std::exception& error) {
-        return {{State::Error, QString::fromUtf8(error.what())}, {}};
-    }
-}
-
 Report report(const AuthService& auth, const Period& period, bool preview)
 {
     if (!auth.hasPermission("REPORT_VIEW")) {

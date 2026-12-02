@@ -1,4 +1,5 @@
 #include "../../src/gui/PricingManagementView.h"
+#include "../../src/gui/ApplicationContext.h"
 #include "../../src/business/AuthService.h"
 #include "../../src/business/PricingService.h"
 #include "../../src/data_access/PricingRepository.h"
@@ -60,7 +61,8 @@ int main(int argc, char* argv[])
     }
     AuthService auth(users, permissions);
     PricingService service(repository, auth);
-    PricingManagementView view(service, auth);
+    ApplicationContext guard(fixture.path());
+    PricingManagementView view(service, auth, &guard);
     view.resize(960, 560);
     view.show();
     auto* apply = view.findChild<QPushButton*>("pricingApply");
@@ -133,12 +135,18 @@ int main(int argc, char* argv[])
     check(message->text().contains("Không ghi được Ghế thường") &&
           service.getPricing()->getStandardPrice() == 72500.25 && standard->value() == 72500.25,
           "Write failure is reported and form reloads actual RAM value");
+    check(guard.isSavingBlocked() && !guard.saveAll().isEmpty(),
+          "Pricing write failure blocks application save path");
+    view.refresh();
+    check(!apply->isEnabled() && !standard->isEnabled(),
+          "Pricing write failure remains locked after refresh");
     QDir().rmdir("pricing.txt");
     writePricing("pricing.txt");
     check(service.load() && service.getPricing()->getStandardPrice() == 70000,
           "Fixture can reload pricing from TXT");
     view.refresh();
-    check(standard->value() == 70000, "Refresh reflects externally reloaded data");
+    check(standard->value() == 70000 && !apply->isEnabled(),
+          "Refresh shows reloaded data without clearing the storage lock");
 
     QDir::setCurrent(original);
     cout << "Passed: " << passed << "\nFailed: " << failed

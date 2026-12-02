@@ -4,7 +4,6 @@
 #include "PricingManagementView.h"
 #include "../business/AuthService.h"
 #include "../business/BookingService.h"
-#include "../business/InvoiceService.h"
 #include "../utils/Validator.h"
 
 #include <QCheckBox>
@@ -18,11 +17,12 @@
 
 TicketCancellationView::TicketCancellationView(BookingService& booking, InvoiceService& invoices,
                                                AuthService& auth, ApplicationContext* context)
-    : auth(auth), booking(booking), invoices(invoices), context(context),
+    : auth(auth), booking(booking), context(context),
       query(new QLineEdit), reason(new QPlainTextEdit),
       submit(new QPushButton("Xác nhận hủy vé")), status(HistoryUi::label({}, "catalogStatus")),
       invoiceInfo(HistoryUi::label({})), refunded(new QCheckBox("Đã xác nhận hoàn tiền tại quầy"))
 {
+    Q_UNUSED(invoices);
     setObjectName("ticketCancellation");
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -53,7 +53,11 @@ TicketCancellationView::TicketCancellationView(BookingService& booking, InvoiceS
     layout->addStretch();
 
     connect(clear, &QPushButton::clicked, query, &QLineEdit::clear);
-    connect(query, &QLineEdit::textChanged, this, &TicketCancellationView::lookup);
+    connect(query, &QLineEdit::textChanged, this, [this] {
+        reason->clear();
+        refunded->setChecked(false);
+        lookup();
+    });
     connect(reason, &QPlainTextEdit::textChanged, this, &TicketCancellationView::updateSubmit);
     connect(refunded, &QCheckBox::toggled, this, &TicketCancellationView::updateSubmit);
     connect(submit, &QPushButton::clicked, this, &TicketCancellationView::cancel);

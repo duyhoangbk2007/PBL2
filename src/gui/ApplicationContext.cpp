@@ -234,12 +234,15 @@ QString ApplicationContext::saveAll()
                 continue;
             }
         } catch (const std::exception& error) {
+            blockSaving();
             return "Luu " + step.fileName + " that bai: " +
-                   QString::fromUtf8(error.what()) + ". Da ghi: " + saved.join(", ") + ".";
+                   QString::fromUtf8(error.what()) + ". Tep hien tai co the da thay doi mot phan. Da ghi: " + saved.join(", ") + ".";
         } catch (...) {
-            return "Luu " + step.fileName + " that bai. Da ghi: " + saved.join(", ") + ".";
+            blockSaving();
+            return "Luu " + step.fileName + " that bai. Tep hien tai co the da thay doi mot phan. Da ghi: " + saved.join(", ") + ".";
         }
-        return "Luu " + step.fileName + " that bai. Da ghi: " + saved.join(", ") + ".";
+        blockSaving();
+        return "Luu " + step.fileName + " that bai. Tep hien tai co the da thay doi mot phan. Da ghi: " + saved.join(", ") + ".";
     }
     return {};
 }

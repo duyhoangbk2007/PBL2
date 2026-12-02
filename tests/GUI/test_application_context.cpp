@@ -105,6 +105,10 @@ int main(int argc, char* argv[])
             check(disabledImmediately && context.isSavingBlocked(),
                   "Transaction error notifies GUI lock synchronously");
             check(!context.saveAll().isEmpty(), "Suspect RAM blocks saving");
+            context.auth.logout();
+            check(context.auth.login("staff", "123456") && context.isSavingBlocked() &&
+                  !context.saveAll().isEmpty(),
+                  "Logout and login cannot clear transaction storage lock");
         }
 
         {
@@ -117,6 +121,8 @@ int main(int argc, char* argv[])
             check(error.contains("tickets.txt") && error.contains("Da ghi"),
                   "Write failure reports file and prior writes");
             fs::remove("tickets.txt");
+            check(context.isSavingBlocked() && !context.saveAll().isEmpty(),
+                  "Partial save failure permanently blocks another write in this session");
         }
 
         prepareBookingFixture();

@@ -56,7 +56,6 @@ struct Report {
 InvoiceResult history(const AuthService& auth, const InvoiceFilter& filter, bool preview);
 InvoiceResult history(InvoiceService& service, const AuthService& auth, const InvoiceFilter& filter, bool preview);
 InvoiceResult cancellationLookup(const AuthService& auth, const QString& code, bool preview);
-InvoiceResult cancellationLookup(InvoiceService& service, const AuthService& auth, const QString& code, bool preview);
 Report report(const AuthService& auth, const Period& period, bool preview);
 Report report(ReportService& service, const AuthService& auth, const Period& period, bool preview);
 }

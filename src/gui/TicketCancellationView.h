@@ -26,7 +26,6 @@ private:
 
     AuthService& auth;
     BookingService& booking;
-    InvoiceService& invoices;
     ApplicationContext* context;
     QLineEdit* query;
     QPlainTextEdit* reason;

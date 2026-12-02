@@ -231,7 +231,7 @@ Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xó
 
 - Theo BookingService Simple, giao dịch bán/hủy và thay đổi danh mục thông thường nằm trong RAM; tầng ứng dụng chịu trách nhiệm lưu khi thoát. Pricing là ngoại lệ ghi ngay. Không tự thêm save sau mỗi giao dịch.
 - ApplicationContext quản lý saveAll; lưu các Repository nghiệp vụ đã nạp hợp lệ, gồm User/Movie/Room/Seat/Showtime/Member/Invoice/Ticket. Không ghi lại bảng quyền chỉ đọc; không cần ghi lại Pricing nếu không có thay đổi chưa lưu.
-- Đề xuất thứ tự lưu theo dependency như load; thứ tự này không bảo đảm nguyên tử. Kiểm tra kết quả từng lần ghi và exception, báo file/nhóm lỗi, không thông báo thành công nếu bất kỳ lần ghi nào thất bại.
+- `saveAll()` ghi theo dependency như load; thứ tự này không bảo đảm nguyên tử. Sau lỗi ghi, khóa lưu tiếp trong phiên, báo tệp lỗi, tệp đã ghi và nguy cơ tệp hiện tại bị thay đổi một phần.
 - MainWindow xử lý closeEvent: nếu lưu thất bại, không tự đóng hoặc bỏ qua lỗi; cho người dùng biết dữ liệu có thể chưa lưu đầy đủ. Không tự ghi lại từ RAM không nhất quán sau rollback lỗi. Không tự reload làm mất thay đổi chưa lưu.
 - Không save khi load thất bại. Không dùng dữ liệu thật để test lỗi ghi. Không hứa phục hồi sau crash: ghi tuần tự nhiều TXT chưa có transaction/backup recovery; lỗi giữa chừng có thể làm dữ liệu không nhất quán. Kiểm thử đóng/mở lại và lỗi ghi là bắt buộc trước nghiệm thu GUI.
 
@@ -241,17 +241,19 @@ Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xó
 - Lỗi toàn vẹn/load/save/rollback: báo chi tiết an toàn, khóa thao tác ghi liên quan; nếu không xác định được RAM còn nhất quán sau lỗi giao dịch, chặn saveAll và yêu cầu xử lý. Không dựa duy nhất vào loại runtime_error để phân biệt, vì Backend chưa có mã lỗi có cấu trúc. Không tự retry thu/hoàn tiền.
 - Xác nhận thu/hoàn tiền tại quầy không phải giao dịch điện tử; nếu thao tác Service thất bại sau xác nhận, thông báo rõ cần đối soát tại quầy, không tự coi tiền đã được đảo ngược.
 
+**Rà soát lưu trữ 02/12/2026:** `FileIO::writeLines()` mở tệp đích bằng `ofstream` và ghi trực tiếp; lỗi giữa chừng có thể cắt tệp. `Repository<T>::save()` gọi FileIO sau serialize; `PricingRepository::update()` chỉ đổi RAM khi ghi thành công, nhưng tệp giá vẫn có thể hỏng nếu FileIO thất bại. Một lượt sửa nhiều giá có thể thành công một phần; GUI báo từng trường đã ghi, đọc lại RAM và khóa sửa tiếp nếu một lần ghi lỗi. Trong ứng dụng, lỗi này cũng gọi `ApplicationContext::blockSaving()`. `saveAll()` ghi tám tệp tuần tự, dừng và khóa sau lỗi; đã ghi trước đó không được rollback. `MainWindow::closeEvent` báo lỗi và giữ cửa sổ mở; chưa kiểm thử tương tác đóng thật vì target GUI chưa build. Đề xuất Backend tối thiểu cho giai đoạn sau: FileIO ghi tệp tạm rồi thay thế an toàn, kiểm tra flush/close; để bảo đảm nhiều tệp cùng nhất quán cần thêm journal/backup và quy trình phục hồi được thiết kế riêng. Chưa có cơ chế đó, không tự nhận lưu nguyên tử hoặc phục hồi được sau crash.
+
 ## 6. API gap và giới hạn hiện tại
 
 | Vấn đề | Cách xử lý |
 |---|---|
 | G01: Invoice trả const Invoice* nhưng getTicketAt hiện không const | Đã tích hợp `InvoiceService::getInvoiceTickets()` vào chi tiết hóa đơn; test GUI 16/16 PASS với Repository thực trong thư mục tạm. Không const_cast hoặc truy cập Repository từ View |
-| G02: tra cứu và xem trước hủy | Đã tích hợp `previewCancellation()`/`CancellationSummary` với `TICKET_CANCEL`; test GUI 25/25 PASS. Hủy chỉ khi preview hợp lệ, có lý do và xác nhận hoàn; Backend kiểm tra lại khi hủy |
+| G02: tra cứu và xem trước hủy | Đã tích hợp `previewCancellation()`/`CancellationSummary` với `TICKET_CANCEL`; test GUI 30/30 PASS. Đổi mã xóa lý do/xác nhận/preview; Backend kiểm tra lại khi hủy, kể cả sau thay đổi bên ngoài |
 | Không có API hỏi trước khóa sơ đồ | Gọi thao tác SeatService, xử lý từ chối; không sao chép helper private |
 | G03: số vé SOLD theo phim | Đã tích hợp `getMovieSoldTicketCount()` vào ReportView với cùng kỳ `[from,to)`; test GUI 16/16 PASS, không tự đếm tại GUI |
 | Không có API quản trị quyền, xóa Staff/Member, đổi điểm | Không thêm chức năng giả |
 | ID lớn nhất đã xóa có thể được cấp lại | Không cache ID như danh tính vĩnh viễn qua thay đổi dữ liệu |
-| G05: lỗi giao dịch/ghi TXT giữa chừng | Khi giao dịch ném exception, Context chặn `saveAll()` và thông báo ngay để MainWindow khóa trang thao tác; Context 18/18 PASS, BookingView 23/23 PASS. Chưa mô phỏng được rollback thất bại qua GUI hoặc cơ chế phục hồi/ghi đa file nguyên tử. Cần phối hợp Hoàng về View ghi của Bước 06–11 |
+| G05: lỗi giao dịch/ghi TXT giữa chừng | Exception bán/hủy và lỗi ghi giá/lưu gọi `blockSaving()`; MainWindow khóa trang ngay, khóa vẫn giữ sau logout/login. Context 20/20 PASS, PricingView 18/18, BookingView 23/23, CancellationView 30/30. Chưa mô phỏng rollback thất bại qua GUI hoặc kiểm thử closeEvent thật; ghi đa file chưa nguyên tử. Cần phối hợp Hoàng về View ghi Bước 06–11 |
 
 Nếu gap cản trở chức năng bắt buộc, Codex báo API cần bổ sung, lý do, quyền và ảnh hưởng; chờ nhóm duyệt trước khi sửa Backend. Ghi gap và trạng thái vào KeHoachRefactorUI.md, không cần file riêng.
 

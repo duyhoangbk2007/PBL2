@@ -1,4 +1,5 @@
 #include "PricingManagementView.h"
+#include "ApplicationContext.h"
 #include "../business/PricingService.h"
 #include "CatalogView.h"
 #include <QDoubleSpinBox>
@@ -30,8 +31,9 @@ QString formatVnd(double value)
     return result + " ₫";
 }
 
-PricingManagementView::PricingManagementView(PricingService& pricing, AuthService& auth)
-    : pricing(pricing), auth(auth), reset(new QPushButton("Khôi phục biểu mẫu")),
+PricingManagementView::PricingManagementView(PricingService& pricing, AuthService& auth,
+                                             ApplicationContext* context)
+    : pricing(pricing), auth(auth), context(context), reset(new QPushButton("Khôi phục biểu mẫu")),
       apply(new QPushButton("Lưu thay đổi")), message(new QLabel)
 {
     auto* layout = new QVBoxLayout(this);
@@ -126,14 +128,19 @@ void PricingManagementView::refresh()
                 cards[i]->setToolTip(cards[i]->text());
             }
         }
-        for (auto* field : fields) { field->setEnabled(permitted && representable); }
-        apply->setEnabled(permitted && representable);
+        const bool writable = permitted && representable && !storageSuspect &&
+            (!context || !context->isSavingBlocked());
+        for (auto* field : fields) { field->setEnabled(writable); }
+        apply->setEnabled(writable);
         if (!permitted) {
             message->setText("Chỉ xem bảng giá; tài khoản không có quyền PRICING_UPDATE.");
         }
         if (!representable) {
             message->setText("Bảng giá có giá trị vượt độ chính xác lưu 6 chữ số thập phân. "
                              "Đã khóa chỉnh sửa để giữ nguyên dữ liệu.");
+        }
+        if (storageSuspect || (context && context->isSavingBlocked())) {
+            message->setText("Đã khóa ghi vì dữ liệu lưu trữ có thể không nhất quán; cần đối soát TXT trước khi mở lại ứng dụng.");
         }
     });
 }
@@ -168,6 +175,8 @@ void PricingManagementView::save()
             // Earlier calls may already have persisted their own field.
         }
         failed = captions[i];
+        storageSuspect = true;
+        if (context) { context->blockSaving(); }
         break;
     }
     refresh();

@@ -165,7 +165,8 @@ void MainWindow::closeEvent(QCloseEvent* event)
         const QString error = context.saveAll();
         if (!error.isEmpty()) {
             QMessageBox::critical(this, "Không thể lưu dữ liệu",
-                                  error + "\nỨng dụng vẫn mở để bạn kiểm tra dữ liệu trước khi đóng.");
+                                  error + "\nỨng dụng vẫn mở. Ngừng thao tác ghi, sao lưu thư mục TXT hiện tại "
+                                          "và đối soát dữ liệu trước khi mở lại; không thử lưu lại trong phiên này.");
             event->ignore();
             return;
         }
@@ -317,7 +318,7 @@ QWidget* MainWindow::createSidebar()
             });
         } else if (page.permission == "PRICING_VIEW") {
             if (context.pricingError.isEmpty()) {
-                content = new PricingManagementView(context.pricing, auth);
+                content = new PricingManagementView(context.pricing, auth, &context);
             } else {
                 content = label(context.pricingError, "description");
             }
