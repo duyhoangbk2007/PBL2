@@ -152,40 +152,24 @@ InvoiceResult history(InvoiceService& service, const AuthService& auth, const In
 
 InvoiceResult cancellationLookup(const AuthService& auth, const QString& code, bool preview)
 {
+    Q_UNUSED(code);
+    Q_UNUSED(preview);
     if (!auth.hasPermission("TICKET_CANCEL")) {
         return {denied(), {}};
     }
-    // TODO: BACKEND INTEGRATION — request ticket eligibility and refund quote from the service.
-    if (!preview) {
-        return {{State::NotImplemented, "Đang chờ dịch vụ tra cứu, hủy vé và hoàn tiền."}, {}};
-    }
-    InvoiceResult result{demo(), {}};
-    const auto key = code.trimmed();
-    for (const auto& invoice : previewHistory()) {
-        if (key.isEmpty() || invoice.id.compare(key, Qt::CaseInsensitive) == 0) {
-            result.invoices.append(invoice);
-            return result;
-        }
-        for (const auto& ticket : invoice.tickets) {
-            if (ticket.id.compare(key, Qt::CaseInsensitive) == 0) {
-                result.invoices.append(invoice);
-                return result;
-            }
-        }
-    }
-    return result;
+    return {{State::NotImplemented, "Chưa có API tra cứu vé và xem trước tiền hoàn; thao tác hủy đang bị khóa."}, {}};
 }
 
 InvoiceResult cancellationLookup(InvoiceService& service, const AuthService& auth, const QString& code, bool preview)
 {
-    if (preview) { return cancellationLookup(auth, code, true); }
+    Q_UNUSED(preview);
     if (!auth.hasPermission("TICKET_CANCEL")) { return {denied(), {}}; }
     const QString key = code.trimmed();
     if (key.isEmpty()) {
-        return {{State::Available, "Nhập mã hóa đơn để tra cứu. Tra cứu theo mã vé đang BLOCKED: thiếu API Service."}, {}};
+        return {{State::NotImplemented, "Nhập mã hóa đơn để xem tóm tắt nếu có quyền đọc. Tra cứu vé và hủy đang BLOCKED: thiếu API Service."}, {}};
     }
     if (!key.startsWith("INV", Qt::CaseInsensitive)) {
-        return {{State::NotImplemented, "Tra cứu theo mã vé đang BLOCKED: thiếu API Service."}, {}};
+        return {{State::NotImplemented, "Không thể tra cứu mã vé qua Service hiện tại. Hủy vé đang BLOCKED."}, {}};
     }
     try {
         const auto result = history(service, auth, {{}, key, {}, {}, {}}, false);
@@ -194,13 +178,7 @@ InvoiceResult cancellationLookup(InvoiceService& service, const AuthService& aut
             return {{State::Available, "Không tìm thấy hóa đơn."}, {}};
         }
         InvoiceResult visible = result;
-        visible.status.message = "Báo giá hoàn trước khi hủy đang BLOCKED: thiếu API Service. "
-                                 "Service sẽ kiểm tra điều kiện hủy khi xác nhận.";
-        for (auto& invoice : visible.invoices) {
-            for (auto& ticket : invoice.tickets) {
-                ticket.canCancel = ticket.status == "SOLD";
-            }
-        }
+        visible.status.message = "Chỉ xem tóm tắt hóa đơn. Danh sách vé, điều kiện hủy và tiền hoàn đang BLOCKED: thiếu API đọc hợp lệ.";
         return visible;
     } catch (const std::exception& error) {
         return {{State::Error, QString::fromUtf8(error.what())}, {}};

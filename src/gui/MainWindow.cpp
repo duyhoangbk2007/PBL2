@@ -378,6 +378,21 @@ QWidget* MainWindow::createSidebar()
                     if (auto* booking = current->findChild<BookingView*>()) {
                         booking->refresh();
                     }
+                } else if (permission == "INVOICE_VIEW_OWN") {
+                    if (auto* invoices = dynamic_cast<InvoiceHistoryView*>(
+                            current->findChild<QWidget*>("invoiceHistory"))) {
+                        invoices->refresh();
+                    }
+                } else if (permission == "REPORT_VIEW") {
+                    if (auto* reports = dynamic_cast<ReportView*>(
+                            current->findChild<QWidget*>("reportView"))) {
+                        reports->refresh();
+                    }
+                } else if (permission == "TICKET_CANCEL") {
+                    if (auto* cancellation = dynamic_cast<TicketCancellationView*>(
+                            current->findChild<QWidget*>("ticketCancellation"))) {
+                        cancellation->refresh();
+                    }
                 } else if (permission == "SEAT_VIEW") {
                     if (auto* map = current->findChild<SeatMapView*>("seatMap")) {
                         map->refresh();

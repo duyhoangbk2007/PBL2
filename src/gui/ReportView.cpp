@@ -157,6 +157,11 @@ void ReportView::load()
     timer->start(0);
 }
 
+void ReportView::refresh()
+{
+    load();
+}
+
 void ReportView::display()
 {
     const auto data = SalesHistory::report(service, auth, dates->period(), false);

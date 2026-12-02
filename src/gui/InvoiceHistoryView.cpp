@@ -80,6 +80,11 @@ void InvoiceHistoryView::search()
     HistoryUi::showStatus(status, result.status, result.invoices.isEmpty());
 }
 
+void InvoiceHistoryView::refresh()
+{
+    search();
+}
+
 void InvoiceHistoryView::detail()
 {
     const int row = invoices->currentRow();

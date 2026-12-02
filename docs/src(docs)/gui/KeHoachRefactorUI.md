@@ -27,8 +27,8 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 11 | MemberManagementView | Hoàng | TODO |
 | 12 | PricingManagementView | Kiệt | REVIEW: test riêng 16/16 PASS; GUI đầy đủ chưa build |
 | 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | 13A REVIEW: 15/15 PASS, chi tiết vé BLOCKED; 13B REVIEW: 15/15 PASS, số vé/phim thiếu API |
-| 14 | BookingAdapter, BookingView | Kiệt | TODO |
-| 15 | TicketCancellationView | Kiệt | TODO |
+| 14 | BookingAdapter, BookingView | Kiệt | REVIEW: test riêng 21/21 PASS; GUI đầy đủ chưa build |
+| 15 | TicketCancellationView | Kiệt | BLOCKED: thiếu API đọc vé/preview hoàn; test an toàn 18/18 PASS |
 | 16 | Kiểm thử tích hợp | Hoàng và Kiệt | TODO |
 
 Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệt phụ trách `ApplicationContext`, `MainWindow`, CMake, `main.cpp`, script và thành phần GUI dùng chung; Hoàng chỉ sửa View/test ở Bước 06–11. Hai người thống nhất trước khi đổi API hoặc file dùng chung, review trước khi merge. Nhánh làm việc **dự kiến** là `refactor/kiet-ui` và `refactor/hoang-ui`, cùng tách từ **một commit nền** trên `refactor/ui`; chưa coi hai nhánh này đã được tạo.
@@ -120,11 +120,15 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 - [ ] Refresh ghế/hóa đơn/điểm/báo cáo; lỗi sau xác nhận thu tiền cần đối soát; nghi rollback lỗi thì khóa ghi/save.
 - Nghiệm thu: các loại ghế/vé, ưu đãi, undo, ghế trùng/đã bán, suất hết hạn, thiếu quyền, từ chối xác nhận, điểm và hóa đơn đúng; TXT chưa đổi trước khi thoát.
 
+**Kết quả Bước 14 (01/12/2026):** BookingAdapter dùng `vector<const Seat*>`; kết quả ghế rỗng được báo không xác định nguyên nhân, không gán tất cả đã bán. BookingView giữ ID ghế, dùng ba API BookingService Simple, không tự tính tiền/điểm; xác nhận tuổi, giấy tờ học sinh và thu tiền trước `createBooking()`. Kết quả thành công chỉ nằm trong RAM, chặn gửi lặp và tải lại danh mục/ghế; InvoiceHistoryView/ReportView refresh khi điều hướng từ MainWindow, SeatMapView/MemberManagementView đã có refresh khi điều hướng. `false` sau xác nhận thu tiền khóa lượt bán để đối soát; exception khóa bán và `saveAll()` qua `blockSaving()` vì không thể xác minh rollback. Test riêng **21 PASS / 0 FAIL / TOTAL 21, exit 0**: quyền, ghế đã bán, ghế rỗng, undo, vé REGULAR/STUDENT/COUPLE, thành viên, báo giá, xác nhận, tạo hóa đơn/điểm, TXT chưa đổi, chống bấm lặp, lưu/mở lại, refresh sau bán từ nguồn khác. CTest liên quan **8/8 PASS, exit 0**. `BookingView.cpp`/`MainWindow.cpp` biên dịch; `pbl2_gui` **FAIL, exit 1** tại StaffManagementView (Bước 10) và TicketCancellationView (Bước 15). Chưa test exception/rollback lỗi, refresh liên màn hình qua ứng dụng đầy đủ, hạn suất đã bắt đầu tại runtime hoặc kiểm tra trực quan desktop; giữ **REVIEW**. Bước 15 chưa triển khai.
+
 ### 15 – TicketCancellationView
 - [ ] Tra vé qua đường đọc Service hợp lệ, TICKET_CANCEL và quyền đọc cần thiết; không role cứng; hiển thị snapshot tiền thực trả nếu có API hợp lệ.
 - [ ] Nhập lý do, xác nhận hoàn tại quầy, cancelTicket một lần; không sửa vé/điểm trực tiếp; thiếu API tra cứu/preview an toàn thì báo BLOCKED, không giả lập.
 - [ ] Refresh ghế/điểm/hóa đơn/báo cáo; lỗi sau xác nhận hoàn tiền cần đối soát.
 - Nghiệm thu: hủy hợp lệ, hủy lần hai, quá giờ, thiếu điểm/quyền, từ chối xác nhận; bán lại ghế, giữ snapshot, lưu khi thoát.
+
+**Kết quả Bước 15 (01/12/2026):** Đã gỡ preview DEMO và mọi nút hủy dựa trên dữ liệu vé không có đường đọc hợp lệ. TicketCancellationView cho nhập mã hóa đơn hoặc vé; mã hóa đơn chỉ hiện tóm tắt qua InvoiceService nếu có quyền đọc, mã vé báo thiếu API. Lý do, xác nhận hoàn và nút gửi đang khóa theo Contract vì không thể kiểm tra vé, điều kiện hủy hoặc số tiền phải hoàn trước thao tác tại quầy. Không gọi `cancelTicket()` từ GUI khi thiếu thông tin này; không tự truy cập Repository/const_cast. Test riêng **18 PASS / 0 FAIL / TOTAL 18, exit 0**: trạng thái BLOCKED/Permission và không ghi TXT ở GUI; trực tiếp kiểm thử BookingService trong fixture với hủy thành công, hủy lặp, vé không tồn tại, suất đã bắt đầu, lý do sai, thiếu xác nhận và thiếu quyền. Hồi quy liên quan **CTest 9/9 PASS, exit 0**. TicketCancellationView/MainWindow biên dịch; `pbl2_gui` **FAIL, exit 1** tại StaffManagementView (Bước 10). Chưa có E2E hủy qua GUI, làm mới các màn hình sau hủy qua GUI hoặc kiểm thử rollback lỗi; trạng thái **BLOCKED** theo G02, không đánh dấu DONE.
 
 ### 16 – Kiểm thử tích hợp
 - [ ] Build sạch, chạy script, kiểm tra Qt runtime và data directory; chạy toàn bộ test Backend hiện có và GUI, ghi PASS/FAIL/exit code thật.
@@ -139,12 +143,13 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 | Mã | Vấn đề | Xử lý |
 |---|---|---|
 | G01 | `InvoiceService` trả `const Invoice*` nhưng `Invoice::getTicketAt()` không const; Service chưa có API chi tiết vé | BLOCKED cho bảng vé 13A: cần API đọc `const Ticket*` theo hóa đơn, giữ kiểm tra INVOICE_VIEW_OWN/ALL và toàn vẹn liên kết; hiện chỉ hiển thị tóm tắt hóa đơn |
-| G02 | Thiếu tra cứu Ticket/preview hoàn tiền | OPEN: có thể chặn bước 15, không bypass |
+| G02 | BookingService chỉ có `cancelTicket(id,reason,refundConfirmed)`; InvoiceService không có API đọc `const Ticket*` hoặc preview hoàn/điều kiện hủy | BLOCKED Bước 15: cần API Service tra mã vé có TICKET_CANCEL (và quyền đọc thích hợp), trả snapshot vé gồm hóa đơn, trạng thái, suất, paidAmount/refundAmount và kết quả kiểm tra khả năng hủy hoặc preview hoàn; Service vẫn quyết định cuối cùng khi `cancelTicket()`. GUI khóa nút hủy đến khi có API và test, không bypass qua Repository/Model mutable. |
 | G03 | ReportService thiếu số vé theo phim | LIMITATION: cột hiển thị `—`; nếu cần số liệu, đề xuất API đọc `getMovieSoldTicketCount(movieId,from,to)` yêu cầu REPORT_VIEW và cùng kiểm tra toàn vẹn như doanh thu phim; không tự tính trong GUI |
 | G04 | Thiếu API preflight khóa sơ đồ | LIMITATION: dùng kết quả SeatService |
 | G05 | Rollback lỗi, ghi TXT không nguyên tử | OPEN: khóa ghi khi nghi bất nhất, test lỗi |
 | G06 | CMake/test cũ, API GUI đã bỏ | CMake đã bỏ tham chiếu test mất ở Bước 03; API cũ trong View/adapter còn OPEN và được xử lý ở Bước 04, 10, 13–15. `pbl2_gui` vẫn build FAIL. |
 | G07 | Xóa Staff/Member, đổi điểm, quản trị quyền | OUT_OF_SCOPE |
+| G08 | `BookingSummary` chỉ có tiền thực trả từng vé, tổng tiền và tổng điểm; không có giá gốc/giảm/điểm theo từng vé cho preview | LIMITATION: bảng xem lại hiển thị `—` ở ba cột này; nếu bắt buộc, cần API preview có chi tiết vé và quyền TICKET_SELL + PRICING_VIEW, không tự tính trong GUI |
 
 Chỉ RESOLVED khi có đường tích hợp hợp lệ và test thực tế. Đề xuất API Backend kèm quyền, lý do, tác động; chờ nhóm duyệt trước khi sửa.
 

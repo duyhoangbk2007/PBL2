@@ -15,6 +15,7 @@ class ReportView : public QWidget
 {
 public:
     explicit ReportView(ReportService& service, AuthService& auth);
+    void refresh();
 private:
     void resizeEvent(QResizeEvent* event) override;
     void load();

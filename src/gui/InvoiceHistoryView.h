@@ -13,6 +13,7 @@ class InvoiceHistoryView : public QWidget
 {
 public:
     explicit InvoiceHistoryView(InvoiceService& service, AuthService& auth);
+    void refresh();
 private:
     void search();
     void detail();
