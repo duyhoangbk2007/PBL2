@@ -11,6 +11,7 @@
 #include <vector>
 #include "../src/business/ReportService.h"
 #include "../src/data_access/UserRepository.h"
+#include "../src/models/Seat.h"
 
 using namespace std;
 namespace fs = std::filesystem;
@@ -482,6 +483,140 @@ void testInvalidMoneyAndCancellation()
           "Sai so tong nho duoc chap nhan, lon bi tu choi");
 }
 
+void testMovieSoldTicketCount()
+{
+    check((is_same<decltype(declval<ReportService&>().getMovieSoldTicketCount("", FROM, TO)),
+                   int>::value), "G03: API tra int");
+    Fixture f;
+    auto readText = [](const fs::path& path)
+    {
+        ifstream input(path, ios::binary);
+        return string(istreambuf_iterator<char>(input), istreambuf_iterator<char>());
+    };
+    const string usersTxt = readText(f.files.path("users.txt"));
+    const string permissionsTxt = readText(f.files.path("permissions.txt"));
+    check(throwsError([&] { f.service.getMovieSoldTicketCount("MOV0001", FROM, TO); }),
+          "G03: chua dang nhap bi tu choi");
+    Fixture denied("ADMIN|MOVIE_VIEW\nSTAFF|MOVIE_VIEW\n");
+    denied.login();
+    check(throwsError([&] { denied.service.getMovieSoldTicketCount("MOV0001", FROM, TO); }),
+          "G03: thieu REPORT_VIEW bi tu choi");
+    f.login("staff");
+    Movie empty = makeMovie("MOV0009");
+    f.movies.items.push_back(&empty);
+    check(f.service.getMovieSoldTicketCount("MOV0009", FROM, TO) == 0,
+          "G03: co REPORT_VIEW, phim khong ve tra 0");
+    check(throwsError([&] { f.service.getMovieSoldTicketCount("MOV9999", FROM, TO); }),
+          "G03: phim khong ton tai nem loi");
+    check(throwsError([&] { f.service.getMovieSoldTicketCount("MOV0009", "bad", TO); }) &&
+          throwsError([&] { f.service.getMovieSoldTicketCount("MOV0009", FROM, FROM); }) &&
+          throwsError([&] { f.service.getMovieSoldTicketCount("MOV0009", TO, FROM); }),
+          "G03: khoang sai, bang nhau, dao thu tu bi tu choi");
+    auto unloaded = [&](auto& repo)
+    {
+        repo.loaded = false;
+        bool rejected = throwsError([&] {
+            f.service.getMovieSoldTicketCount("MOV0009", FROM, TO);
+        });
+        repo.loaded = true;
+        return rejected;
+    };
+    check(unloaded(f.invoices) && unloaded(f.tickets) &&
+          unloaded(f.movies) && unloaded(f.showtimes),
+          "G03: tung Repository chua load bi tu choi");
+
+    Ledger base("MOV0001", "INV0001", FROM, 50,
+                TicketStatus::SOLD, "", 0, "SHW0001", false);
+    Ledger other("MOV0002", "INV0004", "2026-11-29T11:00:00", 40,
+                 TicketStatus::SOLD, "", 0, "SHW0002");
+    Ledger cancelled("MOV0003", "INV0005", "2026-11-29T12:00:00", 20,
+                     TicketStatus::CANCELLED, "2026-11-29T13:00:00", 20,
+                     "SHW0003");
+    base.addTo(f);
+    other.addTo(f);
+    cancelled.addTo(f);
+    Invoice zeroInvoice("INV0002", "SHW0001", "USR0001", "",
+                        "2026-11-29T20:00:00", 0);
+    Ticket zeroTicket = makeTicket("TKT0002", "INV0002", "SHW0001", 0);
+    Invoice toInvoice("INV0003", "SHW0001", "USR0001", "", TO, 30);
+    Ticket toTicket = makeTicket("TKT0003", "INV0003", "SHW0001", 30);
+    if (!zeroInvoice.linkShowtime(&base.showtime) ||
+        !zeroTicket.linkShowtime(&base.showtime) ||
+        !zeroTicket.linkInvoice(&zeroInvoice) ||
+        !toInvoice.linkShowtime(&base.showtime) ||
+        !toTicket.linkShowtime(&base.showtime) ||
+        !toTicket.linkInvoice(&toInvoice))
+    {
+        throw runtime_error("Khong tao duoc lien ket G03 test");
+    }
+    f.invoices.items.push_back(&zeroInvoice);
+    f.tickets.items.push_back(&zeroTicket);
+    f.invoices.items.push_back(&toInvoice);
+    f.tickets.items.push_back(&toTicket);
+    Seat couple("ROM0001", "A1", 1, 1, SeatType::COUPLE);
+    check(base.ticket.linkSeat(&couple) &&
+          couple.getSeatType() == SeatType::COUPLE &&
+          f.service.getMovieSoldTicketCount("MOV0001", FROM, TO) == 2,
+          "G03: phim inactive, ve doi va ve gia 0 moi ve dem mot");
+    check(f.service.getMovieSoldTicketCount("MOV0002", FROM, TO) == 1 &&
+          f.service.getMovieSoldTicketCount("MOV0003", FROM, TO) == 0 &&
+          f.service.getMovieSoldTicketCount("MOV0009", FROM, TO) == 0,
+          "G03: chi dem SOLD dung phim, loai CANCELLED va phim khac");
+    check(f.service.getMovieSoldTicketCount("MOV0001", FROM, TO) == 2 &&
+          f.service.getMovieSoldTicketCount("MOV0001", FROM, "2026-11-29T20:00:00") == 1 &&
+          f.service.getMovieSoldTicketCount("MOV0001", TO, LATER) == 1,
+          "G03: from tinh, to loai, hoa don tai to thuoc ky sau");
+    auto top = f.service.getTopMovies(FROM, TO, 10);
+    check(f.service.getMovieRevenue("MOV0001", FROM, TO) == 50 &&
+          f.service.getMovieRevenue("MOV0002", FROM, TO) == 40 &&
+          top.size() == 2 && top[0] == &base.movie && top[1] == &other.movie &&
+          f.service.getMovieSoldTicketCount("MOV0001", FROM, TO) == 2 &&
+          f.service.getMovieSoldTicketCount("MOV0002", FROM, TO) == 1,
+          "G03: so dem nhat quan voi doanh thu va top phim");
+    check(base.ticket.getStatus() == TicketStatus::SOLD &&
+          base.invoice.getTotalAmount() == 50 &&
+          zeroTicket.getPaidAmount() == 0 &&
+          f.invoices.writes == 0 && f.tickets.writes == 0 &&
+          f.movies.writes == 0 && f.showtimes.writes == 0 &&
+          readText(f.files.path("users.txt")) == usersTxt &&
+          readText(f.files.path("permissions.txt")) == permissionsTxt,
+          "G03: khong doi Model, khong goi ghi Repository hoac TXT");
+    f.users.findById("USR0002")->setActive(false);
+    check(throwsError([&] { f.service.getMovieSoldTicketCount("MOV0001", FROM, TO); }),
+          "G03: tai khoan vo hieu hoa bi tu choi");
+    zeroTicket.unlinkReferences();
+    toTicket.unlinkReferences();
+    zeroInvoice.unlinkReferences();
+    toInvoice.unlinkReferences();
+}
+
+void testMovieSoldTicketCountBrokenData()
+{
+    Fixture f;
+    f.login();
+    Ledger data;
+    data.addTo(f);
+    data.ticket.unlinkReferences();
+    check(throwsError([&] { f.service.getMovieSoldTicketCount("MOV0001", FROM, TO); }),
+          "G03: lien ket ve hong bi tu choi");
+    Fixture missing;
+    missing.login();
+    Ledger linked;
+    linked.addTo(missing);
+    missing.tickets.items.clear();
+    check(throwsError([&] { missing.service.getMovieSoldTicketCount("MOV0001", FROM, TO); }),
+          "G03: ve thieu khoi Repository bi tu choi");
+    Fixture outside;
+    outside.login();
+    Ledger good;
+    good.addTo(outside);
+    Invoice bad("INV0009", "SHW0001", "USR0001", "",
+                "2020-01-01T10:00:00", 1);
+    outside.invoices.items.push_back(&bad);
+    check(throwsError([&] { outside.service.getMovieSoldTicketCount("MOV0001", FROM, TO); }),
+          "G03: du lieu loi ngoai ky van bi tu choi");
+}
+
 int main()
 {
     try
@@ -491,6 +626,8 @@ int main()
         testBrokenLinks();
         testInvalidDataOutsideRange();
         testInvalidMoneyAndCancellation();
+        testMovieSoldTicketCount();
+        testMovieSoldTicketCountBrokenData();
     }
     catch (const exception& error)
     {

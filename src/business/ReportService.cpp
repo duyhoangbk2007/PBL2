@@ -321,6 +321,39 @@ double ReportService::getMovieRevenue(const string& movieId,
     return calculateMovieRevenue(movieId, from, to, hasSoldTicket);
 }
 
+int ReportService::getMovieSoldTicketCount(const string& movieId,
+                                            const string& from,
+                                            const string& to)
+{
+    authService.requirePermission("REPORT_VIEW");
+    validateRange(from, to);
+    requireLoadedData(true);
+    validateReportData(true);
+    if (movieRepo.findById(movieId) == nullptr)
+    {
+        throw invalid_argument("Khong tim thay phim: " + movieId);
+    }
+    int soldCount = 0;
+    for (int i = 0; i < ticketRepo.count(); i++)
+    {
+        const Ticket* ticket = ticketRepo.getAt(i);
+        const Invoice* invoice = ticket->getInvoice();
+        const Showtime* showtime = ticket->getShowtime();
+        if (ticket->getStatus() != TicketStatus::SOLD ||
+            showtime->getMovieId() != movieId ||
+            invoice->getCreatedAt() < from || invoice->getCreatedAt() >= to)
+        {
+            continue;
+        }
+        if (soldCount == numeric_limits<int>::max())
+        {
+            throw runtime_error("So ve ban cua phim vuot gioi han");
+        }
+        soldCount++;
+    }
+    return soldCount;
+}
+
 vector<const Movie*> ReportService::getTopMovies(const string& from,
                                                 const string& to,
                                                 int limit)

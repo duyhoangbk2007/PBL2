@@ -10,7 +10,7 @@ AI chủ động code GUI, QSS, helper, adapter, CMake, script chạy và test G
 
 ## 2. Tiến độ
 
-Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo yêu cầu ngày 01/12/2026; Bước 03 đã kiểm thử riêng ApplicationContext nhưng target GUI đầy đủ còn lỗi ở các màn hình cũ. Backend đã chạy lại 11 Service sau G02: 512 PASS, 0 FAIL; G01 và G02 chưa tích hợp GUI. Tiến độ 2/16 (12,5%). Trạng thái: TODO, IN_PROGRESS, REVIEW, BLOCKED, DONE. Chỉ DONE khi đạt nghiệm thu; bước 13 gồm A/B.
+Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo yêu cầu ngày 01/12/2026; Bước 03 đã kiểm thử riêng ApplicationContext nhưng target GUI đầy đủ còn lỗi ở các màn hình cũ. Backend đã chạy lại 11 Service sau G03: 528 PASS, 0 FAIL, mọi exit code 0; G01, G02 và G03 chưa tích hợp GUI. Tiến độ 2/16 (12,5%). Trạng thái: TODO, IN_PROGRESS, REVIEW, BLOCKED, DONE. Chỉ DONE khi đạt nghiệm thu; bước 13 gồm A/B.
 
 | Bước | Nhiệm vụ | Phụ trách | Trạng thái |
 |---|---|---|---|
@@ -26,7 +26,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 10 | StaffManagementView | Hoàng | TODO |
 | 11 | MemberManagementView | Hoàng | TODO |
 | 12 | PricingManagementView | Kiệt | REVIEW: test riêng 16/16 PASS; GUI đầy đủ chưa build |
-| 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | 13A REVIEW: 15/15 PASS, Backend G01 xong, GUI chi tiết vé chưa tích hợp; 13B REVIEW: 15/15 PASS, số vé/phim thiếu API |
+| 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | 13A REVIEW: 15/15 PASS, Backend G01 xong, GUI chi tiết vé chưa tích hợp; 13B REVIEW: 15/15 PASS, Backend G03 xong, GUI số vé/phim chưa tích hợp |
 | 14 | BookingAdapter, BookingView | Kiệt | REVIEW: test riêng 21/21 PASS; GUI đầy đủ chưa build |
 | 15 | TicketCancellationView | Kiệt | BLOCKED ở GUI: Backend G02 đã có, View chưa tích hợp; test GUI cũ 18/18 PASS |
 | 16 | Kiểm thử tích hợp | Hoàng và Kiệt | TODO |
@@ -148,7 +148,7 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 |---|---|---|
 | G01 | `InvoiceService::getInvoiceTickets(invoiceId)` đã triển khai, trả `vector<const Ticket*>` theo INVOICE_VIEW_OWN/ALL | Backend hoàn thành trong phạm vi fake Repository: InvoiceService 50/50 PASS (34 cũ + 16 mới), hồi quy 11 Service 489/489 PASS, mọi exit code 0. Chưa kiểm thử tích hợp Invoice/Ticket Repository thực hoặc lưu nạp TXT; InvoiceHistoryView vẫn chỉ hiện tóm tắt, chưa tích hợp API, nên G01 chưa RESOLVED toàn bộ và 13A tiếp tục REVIEW. |
 | G02 | `BookingService::previewCancellation()` và `CancellationSummary` đã triển khai với `TICKET_CANCEL`; `cancelTicket()` kiểm tra lại điều kiện | Backend hoàn thành trong phạm vi test: BookingService 56/56 PASS (33 cũ + 23 mới), hồi quy 11 Service 512/512 PASS, mọi exit code 0. Chưa mô phỏng mọi dạng liên kết sai hoặc hủy vé qua GUI; TicketCancellationView chưa tích hợp API, nên G02 chưa RESOLVED toàn bộ và Bước 15 chưa DONE. |
-| G03 | ReportService thiếu số vé theo phim | LIMITATION: cột hiển thị `—`; nếu cần số liệu, đề xuất API đọc `getMovieSoldTicketCount(movieId,from,to)` yêu cầu REPORT_VIEW và cùng kiểm tra toàn vẹn như doanh thu phim; không tự tính trong GUI |
+| G03 | Backend đã có `ReportService::getMovieSoldTicketCount(movieId,from,to)` với `REPORT_VIEW` | Backend hoàn thành trong phạm vi test: ReportService 62/62 PASS (46 cũ + 16 mới), hồi quy 11 Service 528/528 PASS, mọi exit code 0. ReportView chưa tích hợp API; Bước 13B vẫn REVIEW, chưa DONE. Chưa kiểm thử tràn int, mọi dạng liên kết sai hoặc tích hợp Repository thực; test ReportService dùng fake Repository. |
 | G04 | Thiếu API preflight khóa sơ đồ | LIMITATION: dùng kết quả SeatService |
 | G05 | Rollback lỗi, ghi TXT không nguyên tử | OPEN: khóa ghi khi nghi bất nhất, test lỗi |
 | G06 | CMake/test cũ, API GUI đã bỏ | CMake đã bỏ tham chiếu test mất ở Bước 03; API cũ trong View/adapter còn OPEN và được xử lý ở Bước 04, 10, 13–15. `pbl2_gui` vẫn build FAIL. |

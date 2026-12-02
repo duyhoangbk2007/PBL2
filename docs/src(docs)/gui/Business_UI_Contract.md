@@ -218,9 +218,10 @@ Tất cả yêu cầu REPORT_VIEW, không cần role ADMIN.
 | `getSoldTicketCount(from,to)` | int | Vé tạo trong kỳ, kể cả đã hủy |
 | `getCancelledTicketCount(from,to)` | int | Vé hủy trong kỳ |
 | `getMovieRevenue(movieId,from,to)` | double | Vé còn SOLD của hóa đơn lập trong kỳ |
+| `getMovieSoldTicketCount(movieId,from,to)` | int | Số vé còn SOLD của phim có hóa đơn lập trong `[from,to)`; vé đôi tính một |
 | `getTopMovies(from,to,limit)` | vector<const Movie*> | Xếp theo doanh thu giảm, hòa theo ID tăng |
 
-Mọi API báo cáo cần Invoice/Ticket/Showtime đã load, hai API phim cần thêm Movie. Khoảng thời gian sai, limit không dương hoặc mã phim không tồn tại ném invalid_argument; thiếu quyền, chưa load, liên kết hoặc số liệu sai ném runtime_error. Service kiểm tra toàn bộ dữ liệu, kể cả ngoài kỳ; không bỏ qua lỗi tổng paidAmount không khớp totalAmount. Kỳ hợp lệ không có dữ liệu trả 0 hoặc vector rỗng. limit dương. Top chỉ gồm phim có vé phù hợp, kể cả doanh thu 0. Ghế đôi là một vé. Không tự tính doanh thu/xếp hạng từ dữ liệu GUI; lấy doanh thu từng phim bằng API tương ứng. Nếu Service phát hiện dữ liệu lỗi, kể cả ngoài kỳ, hiển thị lỗi thay vì báo cáo 0 hoặc giữ số liệu cũ như thể mới. Không có API đếm vé theo từng phim.
+Mọi API báo cáo cần Invoice/Ticket/Showtime đã load; các API theo phim cần thêm Movie. Khoảng thời gian sai, limit không dương hoặc mã phim không tồn tại ném invalid_argument; thiếu quyền, chưa load, liên kết hoặc số liệu sai ném runtime_error. Service kiểm tra toàn bộ dữ liệu, kể cả ngoài kỳ; không bỏ qua lỗi tổng paidAmount không khớp totalAmount. Kỳ hợp lệ không có dữ liệu trả 0 hoặc vector rỗng. limit dương. Top chỉ gồm phim có vé phù hợp, kể cả doanh thu 0. `getMovieSoldTicketCount()` dùng `REPORT_VIEW`, cùng bộ lọc với `getMovieRevenue()`: chỉ đếm vé còn SOLD của phim theo thời điểm lập hóa đơn `[from,to)`, loại CANCELLED, vé đôi tính một, phim tồn tại nhưng không có vé phù hợp trả 0. `getSoldTicketCount()` vẫn đếm mọi vé tạo trong kỳ, kể cả đã hủy. GUI lấy số vé theo phim từ Service, không tự tính lại. Nếu Service phát hiện dữ liệu lỗi, kể cả ngoài kỳ, hiển thị lỗi thay vì báo cáo 0 hoặc giữ số liệu cũ như thể mới. ReportView chưa tích hợp API G03.
 
 ## 4. Quyền và điều hướng
 
@@ -247,7 +248,7 @@ Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xó
 | Invoice trả const Invoice* nhưng getTicketAt hiện không const | Backend G01 đã bổ sung `InvoiceService::getInvoiceTickets()` và kiểm thử bằng fake Repository; InvoiceHistoryView chưa tích hợp. Dùng API Service này để đọc vé, không const_cast hoặc truy cập Repository từ View |
 | G02 đã có `previewCancellation()` nhưng GUI chưa tích hợp | Dùng `CancellationSummary` qua Service với `TICKET_CANCEL`; không truy cập Repository hoặc Model mutable. Kiểm thử luồng hủy GUI trước nghiệm thu Bước 15 |
 | Không có API hỏi trước khóa sơ đồ | Gọi thao tác SeatService, xử lý từ chối; không sao chép helper private |
-| Không có số vé theo phim trong ReportService | Không tự tính; bỏ/đánh dấu cột chưa hỗ trợ |
+| G03 đã có `getMovieSoldTicketCount()` nhưng ReportView chưa tích hợp | Gọi Service với `REPORT_VIEW` và cùng kỳ `[from,to)` khi hiển thị cột vé theo phim; không tự đếm từ GUI |
 | Không có API quản trị quyền, xóa Staff/Member, đổi điểm | Không thêm chức năng giả |
 | ID lớn nhất đã xóa có thể được cấp lại | Không cache ID như danh tính vĩnh viễn qua thay đổi dữ liệu |
 | Lỗi rollback/ghi TXT giữa chừng | Chưa có cơ chế phục hồi giao dịch; báo lỗi và bảo vệ dữ liệu |
@@ -260,7 +261,7 @@ Nếu gap cản trở chức năng bắt buộc, Codex báo API cần bổ sung,
 - Kiểm tra quyền mặc định và quyền tùy chỉnh, đăng xuất/phiên hết hiệu lực, dữ liệu rỗng, false/null/exception.
 - CRUD danh mục, bật/tắt, lịch sử tham chiếu, giá, bán/hủy, undo, hóa đơn OWN/ALL, báo cáo và làm mới liên màn hình.
 - Kiểm tra giao dịch RAM, lưu khi thoát, mở lại, lỗi load/save, không ghi đè dữ liệu thật; test rollback lỗi còn thiếu phải được ghi nhận.
-- Chạy hồi quy Backend (mốc mới 512 PASS cho 11 Service sau G02; mốc sau G01 là 489 PASS) và GUI; ghi kết quả thực tế, không coi mốc cũ là kết quả mới.
+- Chạy hồi quy Backend (mốc mới 528 PASS cho 11 Service sau G03; mốc sau G02 là 512 PASS) và GUI; ghi kết quả thực tế, không coi mốc cũ là kết quả mới.
 
 ## 8. Nguồn tham chiếu và ưu tiên
 

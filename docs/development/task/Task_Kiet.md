@@ -2,7 +2,7 @@
 
 ## 1. Kết quả Backend đã ghi nhận
 
-Kiệt phụ trách chính 11 Business Service đã refactor theo DIP/DI và Permission-only; Backend áp dụng Markdown-first. Kết quả kiểm thử riêng hiện tại: Movie **41**, Room **43**, Auth **31**, Staff **32**, Member **45**, Pricing **67**, Seat **43**, Showtime **58**, Invoice **50** (34 cũ + 16 G01), Report **46**, Booking **56** (33 cũ + 23 G02). Tổng **512 PASS, 0 FAIL, mọi exit code 0**; hoàn thành **11/11 Service trong phạm vi kiểm thử**. `BookingService` dùng bản [Simple](../../src(docs)/business/BookingService_Simple.md), không tự ghi TXT; tài liệu BookingService cũ giữ để tham chiếu.
+Kiệt phụ trách chính 11 Business Service đã refactor theo DIP/DI và Permission-only; Backend áp dụng Markdown-first. Kết quả kiểm thử riêng hiện tại: Movie **41**, Room **43**, Auth **31**, Staff **32**, Member **45**, Pricing **67**, Seat **43**, Showtime **58**, Invoice **50** (34 cũ + 16 G01), Report **62** (46 cũ + 16 G03), Booking **56** (33 cũ + 23 G02). Tổng **528 PASS, 0 FAIL, mọi exit code 0**; hoàn thành **11/11 Service trong phạm vi kiểm thử**. `BookingService` dùng bản [Simple](../../src(docs)/business/BookingService_Simple.md), không tự ghi TXT; tài liệu BookingService cũ giữ để tham chiếu.
 
 Data Access đã có bằng chứng test riêng: `IRepository`/Movie 81, Room 72, User 69, Member 204, Seat 81, Showtime 85 PASS. `InvoiceRepository` và `TicketRepository` hiện triển khai interface; bài `test_invoice_ticket_repository.cpp` ngày 01/12/2026 đạt 16/16 PASS, exit 0, nhưng chưa chứng minh toàn bộ nhánh lỗi hoặc tài liệu hai Repository khớp code. Không mở thêm `UserService`.
 
@@ -20,7 +20,7 @@ Yêu cầu kỹ thuật và nghiệm thu theo [KeHoachRefactorUI.md](../../src(d
 | 04 | Auth, LoginView, MainWindow | REVIEW: LoginView 7/7 PASS; MainWindow biên dịch, chưa kiểm thử tương tác vì `pbl2_gui` còn lỗi View khác |
 | 05 | Catalog và thành phần chung | REVIEW: Catalog 13/13 PASS, CTest 4/4; chưa nghiệm thu GUI đầy đủ |
 | 12 | PricingManagementView | REVIEW: 16/16 PASS; GUI đầy đủ còn lỗi View khác |
-| 13A/13B | Lịch sử hóa đơn và báo cáo; cùng thuộc Bước 13 | 13A REVIEW: 15/15 PASS, Backend G01 đã có nhưng GUI chưa tích hợp chi tiết vé; 13B REVIEW: 15/15 PASS, thiếu số vé theo phim |
+| 13A/13B | Lịch sử hóa đơn và báo cáo; cùng thuộc Bước 13 | 13A REVIEW: 15/15 PASS, Backend G01 đã có nhưng GUI chưa tích hợp chi tiết vé; 13B REVIEW: 15/15 PASS, Backend G03 đã có nhưng GUI chưa tích hợp số vé theo phim |
 | 14–15 | Booking và hủy vé | 14 REVIEW: 21/21 PASS; 15 BLOCKED ở GUI: Backend G02 đã có, View chưa tích hợp, test GUI cũ 18/18 PASS |
 | 16 | Kiểm thử tích hợp cùng Hoàng | Chưa hoàn thành |
 
@@ -43,3 +43,5 @@ Ngày 01/12/2026: Bước 14 đã đồng bộ BookingAdapter với `vector<cons
 Ngày 01/12/2026: Bước 15 đã bỏ DEMO và đường hủy dựa trên dữ liệu vé không được cấp phép. GUI cho tra tóm tắt hóa đơn qua InvoiceService khi có quyền đọc, nhưng khóa ô lý do, xác nhận hoàn và nút hủy vì thiếu API tra mã vé, trạng thái/điều kiện hủy và số tiền hoàn an toàn. Không gọi `cancelTicket()` mù khi nhân viên chưa thể xác minh khoản hoàn. Test riêng **18 PASS / 0 FAIL / TOTAL 18, exit 0**: GUI BLOCKED/Permission, hóa đơn không tồn tại, không ghi TXT; gọi BookingService trực tiếp trong fixture để kiểm tra hủy hợp lệ, hủy trùng, vé không tồn tại, suất đã bắt đầu, lý do sai, chưa xác nhận và thiếu quyền. CTest liên quan **9/9 PASS, exit 0**. TicketCancellationView và MainWindow biên dịch; `pbl2_gui` **FAIL, exit 1** tại StaffManagementView của Hoàng. Bước 15 **BLOCKED**, chưa có luồng hủy thành công từ GUI; cần API Backend như G02 trước khi nghiệm thu. Không tự sửa Backend.
 
 Ngày 02/12/2026: Backend G02 đã triển khai `previewCancellation()`/`CancellationSummary` khớp Markdown; BookingService **56/56 PASS** (33 cũ + 23 mới), hồi quy 11 Service **512/512 PASS**, mọi exit code 0. Test dùng Repository thật trong fixture tạm và proxy; chưa mô phỏng mọi dạng liên kết sai. G05 rollback lỗi chưa xử lý; TicketCancellationView chưa tích hợp API, chưa kiểm thử luồng hủy vé qua GUI. Bước 15 tiếp tục **BLOCKED ở GUI**, chưa DONE.
+
+Ngày 02/12/2026: Backend G03 đã triển khai `ReportService::getMovieSoldTicketCount()` khớp Markdown CHỐT; ReportService **62/62 PASS** (46 cũ + 16 mới), hồi quy **11/11 Service: 528 PASS, 0 FAIL**, mọi exit code 0. Test ReportService dùng fake Repository; chưa kiểm thử tích hợp Repository thực, tràn `int` hoặc mọi dạng liên kết sai. ReportView chưa tích hợp API mới; Bước 13B tiếp tục **REVIEW**, chưa DONE.
