@@ -24,7 +24,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 08 | SeatMapView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 09 | ShowtimeManagementView | Hoàng | REVIEW: View và test đã sửa; chờ GUI tích hợp, kiểm tra trực quan và refresh Booking |
 | 10 | StaffManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp, kiểm tra trực quan và xác nhận phiên đăng nhập khi khóa tài khoản |
-| 11 | MemberManagementView | Hoàng | TODO |
+| 11 | MemberManagementView | Hoàng | REVIEW: View và test đã sửa; chờ GUI tích hợp, kiểm tra trực quan và refresh điểm với Booking |
 | 12 | PricingManagementView | Kiệt | TODO |
 | 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | TODO |
 | 14 | BookingAdapter, BookingView | Kiệt | TODO |
@@ -102,8 +102,14 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 **Trạng thái Bước 10: REVIEW (02/12/2026).** `StaffManagementView.cpp` và `test_catalog.cpp` biên dịch thành công; `git diff --check` sạch. Bảy bộ test Backend chạy đạt **317 PASS, 0 FAIL**: StaffService **32**, AuthService **31**, UserRepository **69**, MovieService **41**, RoomService **43**, SeatService **43**, ShowtimeService **58** PASS; mỗi bộ **0 FAIL**. Target `test_gui_navigation` và `pbl2_gui` vẫn build thất bại do lời gọi `isAdmin()`/`isStaff()` cũ và kiểu `Invoice*` không còn phù hợp tại `test_navigation.cpp`, `SalesHistoryAdapter.cpp`, `InvoiceHistoryView.cpp`, `TicketCancellationView.cpp` ngoài phạm vi Bước 10. Chưa chạy test GUI tích hợp hoặc kiểm tra trực quan. Cần phối hợp Kiệt kiểm tra hành vi phiên đăng nhập khi tài khoản đang dùng bị khóa; chưa đánh dấu DONE.
 
 ### 11 – MemberManagementView
-- [ ] Danh sách, tìm mã/điện thoại, thêm/sửa tên và điện thoại; điểm chỉ đọc, mới 0 điểm; không thêm email/xóa/đổi điểm.
+- [x] Đã refactor `MemberManagementView.h/.cpp` và phần Member trong `tests/GUI/test_catalog.cpp`; giữ CatalogView, hoàn thiện danh sách, tìm kiếm, số kết quả, trạng thái rỗng và dialog chi tiết chỉ đọc.
+- [x] Form thêm/sửa chỉ nhập tên và số điện thoại, giữ dữ liệu khi thao tác thất bại; khi sửa tra cứu lại theo `memberId` và lấy điểm mới nhất. Điểm chỉ đọc, thành viên mới 0 điểm; test Member đã bỏ `const_cast` sửa điểm trực tiếp.
+- [ ] Chạy test GUI tích hợp, kiểm tra trực quan và xác nhận refresh thành viên/điểm với BookingView sau bán/hủy vé.
 - Nghiệm thu: giữ số 0 đầu, điện thoại trùng/sai, điểm không đổi bởi form; refresh Booking.
+
+**Trạng thái Bước 11: REVIEW (02/12/2026).** `MemberManagementView.cpp` và `test_catalog.cpp` biên dịch riêng thành công; `git diff --check` sạch. `tests/test_member_repository.cpp` đạt **204 PASS, 0 FAIL**. Toàn bộ 11 bộ test Service Backend đạt **473 PASS, 0 FAIL**: MovieService **41**, RoomService **43**, AuthService **31**, StaffService **32**, MemberService **45**, PricingService **67**, SeatService **43**, ShowtimeService **58**, InvoiceService **34**, ReportService **46**, BookingService **33** PASS; mỗi bộ **0 FAIL**. Build `pbl2_gui` và `test_gui_navigation` vẫn thất bại do API quyền `isAdmin()`/`isStaff()` cũ và kiểu `Invoice*` tại các thành phần ngoài phạm vi Bước 11. Chưa chạy test GUI tích hợp hoặc kiểm tra trực quan. Kiệt cần phối hợp xác nhận refresh dữ liệu thành viên và điểm giữa MemberManagementView và BookingView sau bán/hủy vé; chưa đánh dấu DONE.
+
+**Tổng kết phần Hoàng:** Đã triển khai code **6/6 View** của Bước 06–11; cả sáu đang **REVIEW**, chờ nghiệm thu GUI tích hợp và các kiểm tra trực quan/liên màn hình tương ứng.
 
 ### 12 – PricingManagementView
 - [ ] Ba giá ghế và hai tỷ lệ; cập nhật từng trường qua PricingService, giá hữu hạn dương, tỷ lệ 0–100; ghi ngay theo Service.

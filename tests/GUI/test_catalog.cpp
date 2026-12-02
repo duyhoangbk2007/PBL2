@@ -260,35 +260,38 @@ bool testPeople(MainWindow& window, ApplicationContext& context)
         !context.auth.login(adminLogin, adminPassword)) { return false; }
     auto* members = page(window, "MEMBER_VIEW");
     table = members->findChild<QTableWidget*>();
-    if (!table || table->rowCount() != 2 || !snapshot(window, "thanh-vien")) {
+    auto* memberCount = members->findChild<QLabel*>("memberResultCount");
+    if (!table || table->rowCount() != 2 || table->columnCount() != 4 ||
+        !memberCount || memberCount->text() != "2 / 2 thành viên" ||
+        !snapshot(window, "thanh-vien")) {
         return false;
     }
     if (!modalAction(members, "Thêm thành viên", [](QDialog* dialog) {
-        const auto fields = dialog->findChildren<QLineEdit*>();
-        if (fields.size() != 2) { return false; }
-        fields[0]->setText("Thanh vien them");
-        fields[1]->setText("0900000009");
-        dialog->accept();
-        return true;
+        auto* name = dialog->findChild<QLineEdit*>("memberNameInput");
+        auto* phone = dialog->findChild<QLineEdit*>("memberPhoneInput");
+        if (!name || !phone || dialog->findChildren<QLineEdit*>().size() != 2) { return false; }
+        name->setText("Thanh vien them");
+        phone->setText("0900000009");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return !dialog->isVisible();
     }) || table->rowCount() != 3 || !context.members.findMemberByPhone("0900000009") ||
-        context.members.findMemberByPhone("0900000009")->getPoints() != 0) {
+        context.members.findMemberByPhone("0900000009")->getPoints() != 0 ||
+        table->item(2, 2)->text() != "0900000009") {
         return false;
     }
     if (!modalAction(members, "Thêm thành viên", [](QDialog* dialog) {
-        const auto fields = dialog->findChildren<QLineEdit*>();
-        fields[0]->setText("Trung dien thoai");
-        fields[1]->setText("0900000009");
-        dialog->accept();
-        return true;
+        dialog->findChild<QLineEdit*>("memberNameInput")->setText("Trung dien thoai");
+        dialog->findChild<QLineEdit*>("memberPhoneInput")->setText("0900000009");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("memberFormError")->text().isEmpty();
     }) || table->rowCount() != 3) {
         return false;
     }
     if (!modalAction(members, "Thêm thành viên", [](QDialog* dialog) {
-        const auto fields = dialog->findChildren<QLineEdit*>();
-        fields[0]->setText("Sai dien thoai");
-        fields[1]->setText("123");
-        dialog->accept();
-        return true;
+        dialog->findChild<QLineEdit*>("memberNameInput")->setText("Sai dien thoai");
+        dialog->findChild<QLineEdit*>("memberPhoneInput")->setText("123");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("memberFormError")->text().isEmpty();
     }) || table->rowCount() != 3) {
         return false;
     }
@@ -299,25 +302,33 @@ bool testPeople(MainWindow& window, ApplicationContext& context)
             return false;
         }
     }
+    query->setText("khong-co-thanh-vien");
+    if (memberCount->text() != "0 / 3 thành viên" ||
+        !members->findChild<QLabel*>("empty")->isVisible()) { return false; }
     query->clear();
     table->selectRow(0);
-    if (!modalAction(members, "Sửa", [](QDialog* dialog) {
-        auto fields = dialog->findChildren<QLineEdit*>();
-        if (fields.size() != 2) {
+    if (!modalAction(members, "Chi tiết", [](QDialog* dialog) {
+        if (dialog->windowTitle() != "Chi tiết thành viên" || dialog->findChild<QLineEdit*>()) {
             return false;
         }
-        fields[0]->setText("Thanh vien moi");
-        fields[1]->setText("0900000008");
-        dialog->accept();
-        return true;
+        for (const auto* label : dialog->findChildren<QLabel*>()) {
+            if (label->text() == "18") { return true; }
+        }
+        return false;
+    })) { return false; }
+    if (!modalAction(members, "Sửa", [](QDialog* dialog) {
+        dialog->findChild<QLineEdit*>("memberNameInput")->setText("Thanh vien moi");
+        dialog->findChild<QLineEdit*>("memberPhoneInput")->setText("0900000008");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return !dialog->isVisible();
     })) {
         return false;
     }
     table->selectRow(0);
     if (!modalAction(members, "Sửa", [](QDialog* dialog) {
-        dialog->findChildren<QLineEdit*>().at(1)->setText("0900000002");
-        dialog->accept();
-        return true;
+        dialog->findChild<QLineEdit*>("memberPhoneInput")->setText("0900000002");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("memberFormError")->text().isEmpty();
     })) {
         return false;
     }
@@ -325,19 +336,24 @@ bool testPeople(MainWindow& window, ApplicationContext& context)
     if (!updated || updated->getFullName() != "Thanh vien moi" || updated->getPoints() != 18) {
         return false;
     }
-    // Simulate a concurrent sale changing points while the edit dialog is open.
-    auto* changing = const_cast<Member*>(updated);
     table->selectRow(0);
-    const bool refreshedPoints = modalAction(members, "Sửa", [&](QDialog* dialog) {
-        changing->setPoints(25);
-        dialog->findChildren<QLineEdit*>().at(0)->setText("Thanh vien sau giao dich");
-        dialog->accept();
-        return true;
-    }) && changing->getPoints() == 25 && changing->getFullName() == "Thanh vien sau giao dich" &&
-        table->item(0, 3)->text() == "25";
-    changing->setPoints(18);
-    members->findChild<MemberManagementView*>()->refresh();
-    return refreshedPoints;
+    if (!modalAction(members, "Sửa", [](QDialog* dialog) {
+        dialog->findChild<QLineEdit*>("memberNameInput")->setText("Thanh vien sau cap nhat");
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return !dialog->isVisible();
+    }) || context.members.findMemberById("MEM0001")->getPoints() != 18 ||
+        table->item(0, 3)->text() != "18") { return false; }
+    const bool memberDenied = modalAction(members, "Thêm thành viên", [&](QDialog* dialog) {
+        dialog->findChild<QLineEdit*>("memberNameInput")->setText("Khong co quyen");
+        dialog->findChild<QLineEdit*>("memberPhoneInput")->setText("0900000007");
+        context.auth.logout();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("memberFormError")->text().isEmpty();
+    });
+    if (!context.auth.login(adminLogin, adminPassword) || !memberDenied || table->rowCount() != 3) {
+        return false;
+    }
+    return context.members.findMemberByPhone("0900000007") == nullptr;
 }
 
 bool testSchedule(MainWindow& window, ApplicationContext& context)
