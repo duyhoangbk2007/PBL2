@@ -4,19 +4,23 @@
 #include "../business/RoomService.h"
 #include "../utils/DateTime.h"
 #include <QComboBox>
+#include <QDateEdit>
 #include <QDateTimeEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <exception>
 
 namespace {
 const QString isoFormat = "yyyy-MM-dd'T'HH:mm:ss";
+const QDate allDates(1900, 1, 1);
 
 void addOption(QComboBox* box, const QString& caption, const QString& key)
 {
@@ -27,24 +31,22 @@ void addOption(QComboBox* box, const QString& caption, const QString& key)
 
 void fillMovies(QComboBox* box, MovieService& movies, bool activeOnly)
 {
-    const int count = movies.getMovieCount();
-    for (int i = 0; i < count; ++i) {
-        const auto* m = movies.getMovieAt(i);
-        if (m && (!activeOnly || m->isActive())) {
-            const auto id = QString::fromStdString(m->getMovieId());
-            addOption(box, QString::fromStdString(m->getTitle()) + " · " + id, id);
+    for (int i = 0; i < movies.getMovieCount(); ++i) {
+        const Movie* movie = movies.getMovieAt(i);
+        if (movie && (!activeOnly || movie->isActive())) {
+            const QString id = QString::fromStdString(movie->getMovieId());
+            addOption(box, QString::fromStdString(movie->getTitle()) + " · " + id, id);
         }
     }
 }
 
 void fillRooms(QComboBox* box, RoomService& rooms, bool activeOnly)
 {
-    const int count = rooms.getRoomCount();
-    for (int i = 0; i < count; ++i) {
-        const auto* r = rooms.getRoomAt(i);
-        if (r && (!activeOnly || r->isActive())) {
-            const auto id = QString::fromStdString(r->getRoomId());
-            addOption(box, QString::fromStdString(r->getName()) + " · " + id, id);
+    for (int i = 0; i < rooms.getRoomCount(); ++i) {
+        const Room* room = rooms.getRoomAt(i);
+        if (room && (!activeOnly || room->isActive())) {
+            const QString id = QString::fromStdString(room->getRoomId());
+            addOption(box, QString::fromStdString(room->getName()) + " · " + id, id);
         }
     }
 }
@@ -54,22 +56,39 @@ QString caption(QComboBox* box, const QString& id)
     const int index = box->findData(id);
     return index >= 0 ? box->itemText(index) : id;
 }
+
+QString statusText(ShowtimeStatus status)
+{
+    return status == ShowtimeStatus::CANCELLED ? "Đã hủy" : "Đã lên lịch";
+}
+
+QString displayTime(const QString& iso)
+{
+    return iso.left(10) + " " + iso.mid(11, 5);
+}
 }
 
 ShowtimeManagementView::ShowtimeManagementView(ShowtimeService& service, MovieService& movies, RoomService& rooms,
                                                AuthService& auth, bool transactionReady)
-    : CatalogView({"Mã suất", "Phim", "Phòng", "Bắt đầu", "Kết thúc", "Trạng thái"}),
+    : CatalogView({"Mã suất", "Phim", "Phòng", "Thời gian", "Trạng thái"}),
       service(service), movies(movies), rooms(rooms), auth(auth), transactionReady(transactionReady),
-      byMovie(new QComboBox), byRoom(new QComboBox), byDate(new QComboBox), byStatus(new QComboBox)
+      byMovie(new QComboBox), byRoom(new QComboBox), byDate(new QDateEdit), byStatus(new QComboBox),
+      resultCount(new QLabel(this)), emptyState(new QLabel("Không có suất chiếu phù hợp.", this))
 {
-    action("Thêm suất chiếu", auth.hasPermission("SHOWTIME_ADD") && transactionReady,
-           [this] { form(true); });
-    pending("Thêm suất chiếu", auth.hasPermission("SHOWTIME_ADD") && !transactionReady,
-            "Dữ liệu giao dịch chưa sẵn sàng; không thể thêm suất chiếu.");
-    pending("Sửa", auth.hasPermission("SHOWTIME_UPDATE"), "BLOCKED: Backend chưa xác minh vé đã bán khi sửa lịch.");
-    pending("Hủy suất", auth.hasPermission("SHOWTIME_CANCEL"), "BLOCKED: Backend chưa xác minh vé đã bán.");
-    pending("Xóa suất", auth.hasPermission("SHOWTIME_DELETE"), "BLOCKED: Backend chưa xác minh lịch sử vé.");
+    search->setPlaceholderText("Tìm mã suất, phim hoặc phòng…");
+    resultCount->setObjectName("showtimeResultCount");
+    toolbar->insertWidget(1, resultCount);
+    emptyState->setObjectName("empty");
+    emptyState->setAlignment(Qt::AlignCenter);
+    emptyState->setWordWrap(true);
+    layout()->addWidget(emptyState);
+
+    action("Thêm suất chiếu", auth.hasPermission("SHOWTIME_ADD") && transactionReady, [this] { form(true); });
     action("Chi tiết", auth.hasPermission("SHOWTIME_VIEW"), [this] { detail(); });
+    action("Sửa", auth.hasPermission("SHOWTIME_UPDATE") && transactionReady, [this] { form(false); });
+    action("Hủy suất", auth.hasPermission("SHOWTIME_CANCEL") && transactionReady, [this] { cancel(); });
+    action("Xóa suất", auth.hasPermission("SHOWTIME_DELETE") && transactionReady, [this] { remove(); });
+
     auto* filters = new QHBoxLayout;
     auto addFilter = [&](const QString& title, QComboBox* box) {
         auto* stack = new QVBoxLayout;
@@ -83,196 +102,347 @@ ShowtimeManagementView::ShowtimeManagementView(ShowtimeService& service, MovieSe
     };
     addFilter("Phim", byMovie);
     addFilter("Phòng", byRoom);
-    addFilter("Ngày", byDate);
+    auto* dateStack = new QVBoxLayout;
+    dateStack->addWidget(new QLabel("Ngày chiếu"));
+    byDate->setObjectName("showtimeDateFilter");
+    byDate->setAccessibleName("Ngày chiếu");
+    byDate->setCalendarPopup(true);
+    byDate->setDisplayFormat("yyyy-MM-dd");
+    byDate->setMinimumDate(allDates);
+    byDate->setSpecialValueText("Tất cả ngày");
+    byDate->setDate(allDates);
+    dateStack->addWidget(byDate);
+    filters->addLayout(dateStack, 1);
+    connect(byDate, &QDateEdit::dateChanged, this, [this] { filter(); });
     addFilter("Trạng thái", byStatus);
-    byStatus->addItem("Tất cả");
-    byStatus->addItem("SCHEDULED", "SCHEDULED");
-    byStatus->addItem("CANCELLED", "CANCELLED");
+    byStatus->addItem("Tất cả trạng thái");
+    byStatus->addItem("Đã lên lịch", "SCHEDULED");
+    byStatus->addItem("Đã hủy", "CANCELLED");
     byMovie->setObjectName("movieFilter");
     auto* reset = new QPushButton("Xóa bộ lọc");
     filters->addWidget(reset, 0, Qt::AlignBottom);
     connect(reset, &QPushButton::clicked, this, [this] {
         search->clear();
-        for (auto* box : {byMovie, byRoom, byDate, byStatus}) {
-            box->setCurrentIndex(0);
-        }
+        byMovie->setCurrentIndex(0);
+        byRoom->setCurrentIndex(0);
+        byDate->setDate(allDates);
+        byStatus->setCurrentIndex(0);
+        filter();
     });
     static_cast<QVBoxLayout*>(layout())->insertLayout(1, filters);
-}
-
-void ShowtimeManagementView::detail()
-{
-    const auto* show = service.findShowtimeById(selectedId().toStdString());
-    if (!show) {
-        status->setText("Hãy chọn một suất chiếu còn tồn tại trong danh sách.");
-        refresh();
-        return;
-    }
-    QDialog dialog(this);
-    dialog.setWindowTitle("Chi tiết suất chiếu");
-    QFormLayout fields(&dialog);
-    fields.addRow("Mã suất", new QLabel(QString::fromStdString(show->getShowtimeId())));
-    fields.addRow("Phim", new QLabel(QString::fromStdString(show->getMovieId())));
-    fields.addRow("Phòng", new QLabel(QString::fromStdString(show->getRoomId())));
-    fields.addRow("Bắt đầu", new QLabel(QString::fromStdString(show->getStartAt())));
-    fields.addRow("Kết thúc", new QLabel(QString::fromStdString(show->getEndAt())));
-    fields.addRow("Trạng thái", new QLabel(show->getStatus() == ShowtimeStatus::SCHEDULED ? "SCHEDULED" : "CANCELLED"));
-    QDialogButtonBox buttons(QDialogButtonBox::Close);
-    fields.addRow(&buttons);
-    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    dialog.exec();
+    refresh();
 }
 
 void ShowtimeManagementView::refresh(const QString& movieId)
 {
-    CatalogUi::run(status, [&] {
-        QSignalBlocker filmSignals(byMovie), roomSignals(byRoom), dateSignals(byDate);
-        table->setRowCount(0);
+    const QString keepId = selectedId();
+    const QString keepMovie = movieId.isEmpty() ? byMovie->currentData().toString() : movieId;
+    const QString keepRoom = movieId.isEmpty() ? byRoom->currentData().toString() : QString();
+    const QDate keepDate = movieId.isEmpty() ? byDate->date() : allDates;
+    const QString keepStatus = movieId.isEmpty() ? byStatus->currentData().toString() : QString();
+    try {
+        QSignalBlocker movieSignals(byMovie), roomSignals(byRoom), dateSignals(byDate), statusSignals(byStatus);
         byMovie->clear();
         byRoom->clear();
-        byDate->clear();
         byMovie->addItem("Tất cả phim");
         byRoom->addItem("Tất cả phòng");
-        byDate->addItem("Tất cả ngày");
         if (auth.hasPermission("MOVIE_VIEW")) {
             fillMovies(byMovie, movies, false);
         }
         if (auth.hasPermission("ROOM_VIEW")) {
             fillRooms(byRoom, rooms, false);
         }
+        QStringList rows;
         const int count = service.getShowtimeCount();
         for (int i = 0; i < count; ++i) {
-            const auto* show = service.getShowtimeAt(i);
+            const Showtime* show = service.getShowtimeAt(i);
             if (!show) {
                 continue;
             }
-            const auto movie = QString::fromStdString(show->getMovieId());
-            const auto room = QString::fromStdString(show->getRoomId());
-            const auto start = QString::fromStdString(show->getStartAt());
-            const auto end = QString::fromStdString(show->getEndAt());
-            const auto date = start.left(10);
+            const QString movie = QString::fromStdString(show->getMovieId());
+            const QString room = QString::fromStdString(show->getRoomId());
+            const QString start = QString::fromStdString(show->getStartAt());
+            const QString end = QString::fromStdString(show->getEndAt());
             addOption(byMovie, movie, movie);
             addOption(byRoom, room, room);
-            addOption(byDate, QDate::fromString(date, Qt::ISODate).toString("dd/MM/yyyy"), date);
-            append({QString::fromStdString(show->getShowtimeId()), caption(byMovie, movie), caption(byRoom, room),
-                    QString(start).replace('T', ' '), QString(end).replace('T', ' '),
-                    show->getStatus() == ShowtimeStatus::SCHEDULED ? "SCHEDULED" : "CANCELLED"}, {}, {});
-            const int row = table->rowCount() - 1;
-            table->item(row, 1)->setData(Qt::UserRole, movie);
-            table->item(row, 2)->setData(Qt::UserRole, room);
-            table->item(row, 3)->setData(Qt::UserRole, date);
+            rows << QString::fromStdString(show->getShowtimeId())
+                 << caption(byMovie, movie) << caption(byRoom, room)
+                 << (displayTime(start) + "\nđến " + displayTime(end))
+                 << statusText(show->getStatus())
+                 << movie << room << start.left(10)
+                 << (show->getStatus() == ShowtimeStatus::SCHEDULED ? "SCHEDULED" : "CANCELLED");
         }
-        search->clear();
-        byStatus->setCurrentIndex(0);
-        byMovie->setCurrentIndex(qMax(0, byMovie->findData(movieId)));
+        table->setRowCount(0);
+        for (int i = 0; i + 8 < rows.size(); i += 9) {
+            append(rows.mid(i, 5), {}, {});
+            const int row = table->rowCount() - 1;
+            for (int col = 0; col < 4; ++col) {
+                table->item(row, col + 1)->setData(Qt::UserRole, rows.at(i + 5 + col));
+            }
+        }
+        byMovie->setCurrentIndex(qMax(0, byMovie->findData(keepMovie)));
+        byRoom->setCurrentIndex(qMax(0, byRoom->findData(keepRoom)));
+        byDate->setDate(keepDate);
+        byStatus->setCurrentIndex(qMax(0, byStatus->findData(keepStatus)));
+        if (!movieId.isEmpty()) {
+            search->clear();
+        }
         filter();
-    });
+        for (int row = 0; row < table->rowCount(); ++row) {
+            if (!table->isRowHidden(row) && table->item(row, 0)->text() == keepId) {
+                table->selectRow(row);
+                break;
+            }
+        }
+    } catch (const std::exception& error) {
+        status->setText("Không tải được danh sách suất chiếu: " + QString::fromUtf8(error.what()));
+        table->setRowCount(0);
+        resultCount->setText("Không thể tải dữ liệu");
+        emptyState->setText("Không thể tải danh sách suất chiếu.");
+        emptyState->show();
+    }
 }
 
 void ShowtimeManagementView::filter()
 {
-    const auto query = search->text().trimmed();
-    for (int i = 0; i < table->rowCount(); ++i) {
-        bool textMatch = false;
-        for (int col = 0; col < table->columnCount(); ++col) {
-            textMatch |= table->item(i, col)->text().contains(query, Qt::CaseInsensitive);
-        }
-        const bool match = (byMovie->currentIndex() <= 0 || table->item(i, 1)->data(Qt::UserRole) == byMovie->currentData())
-                        && (byRoom->currentIndex() <= 0 || table->item(i, 2)->data(Qt::UserRole) == byRoom->currentData())
-                        && (byDate->currentIndex() <= 0 || table->item(i, 3)->data(Qt::UserRole) == byDate->currentData())
-                        && (byStatus->currentIndex() <= 0 || table->item(i, 5)->text() == byStatus->currentData().toString());
-        table->setRowHidden(i, !textMatch || !match);
+    const QString query = search->text().trimmed();
+    int visible = 0;
+    for (int row = 0; row < table->rowCount(); ++row) {
+        const auto* id = table->item(row, 0);
+        const auto* movie = table->item(row, 1);
+        const auto* room = table->item(row, 2);
+        const bool textMatch = id->text().contains(query, Qt::CaseInsensitive) ||
+            movie->text().contains(query, Qt::CaseInsensitive) ||
+            room->text().contains(query, Qt::CaseInsensitive) ||
+            table->item(row, 3)->text().contains(query, Qt::CaseInsensitive);
+        const bool match = (byMovie->currentIndex() <= 0 || movie->data(Qt::UserRole) == byMovie->currentData()) &&
+            (byRoom->currentIndex() <= 0 || room->data(Qt::UserRole) == byRoom->currentData()) &&
+            (byDate->date() == allDates || table->item(row, 3)->data(Qt::UserRole) == byDate->date().toString("yyyy-MM-dd")) &&
+            (byStatus->currentIndex() <= 0 || table->item(row, 4)->data(Qt::UserRole) == byStatus->currentData());
+        const bool show = textMatch && match;
+        table->setRowHidden(row, !show);
+        visible += show ? 1 : 0;
     }
+    resultCount->setText(QString("%1 / %2 suất").arg(visible).arg(table->rowCount()));
+    emptyState->setText("Không có suất chiếu phù hợp.");
+    emptyState->setVisible(visible == 0);
+}
+
+void ShowtimeManagementView::detail()
+{
+    const QString id = selectedId();
+    if (id.isEmpty()) {
+        status->setText("Hãy chọn một suất chiếu trong danh sách.");
+        return;
+    }
+    const Showtime* show = service.findShowtimeById(id.toStdString());
+    if (!show) {
+        status->setText("Suất chiếu không còn trong danh sách.");
+        refresh();
+        return;
+    }
+    const QString movieId = QString::fromStdString(show->getMovieId());
+    const QString roomId = QString::fromStdString(show->getRoomId());
+    const QString startAt = QString::fromStdString(show->getStartAt());
+    const QString endAt = QString::fromStdString(show->getEndAt());
+    const QString state = statusText(show->getStatus());
+    QDialog dialog(this);
+    dialog.setWindowTitle("Chi tiết suất chiếu");
+    QFormLayout fields(&dialog);
+    fields.addRow("Mã suất", new QLabel(id, &dialog));
+    fields.addRow("Phim", new QLabel(caption(byMovie, movieId), &dialog));
+    fields.addRow("Phòng", new QLabel(caption(byRoom, roomId), &dialog));
+    fields.addRow("Bắt đầu", new QLabel(displayTime(startAt), &dialog));
+    fields.addRow("Kết thúc", new QLabel(displayTime(endAt), &dialog));
+    fields.addRow("Trạng thái", new QLabel(state, &dialog));
+    QDialogButtonBox buttons(QDialogButtonBox::Close, &dialog);
+    fields.addRow(&buttons);
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.exec();
 }
 
 void ShowtimeManagementView::form(bool creating)
 {
-    if (!transactionReady) {
-        status->setText("Dữ liệu giao dịch chưa sẵn sàng; chỉ được xem suất chiếu.");
+    if (!transactionReady || !auth.hasPermission(creating ? "SHOWTIME_ADD" : "SHOWTIME_UPDATE")) {
+        status->setText("Bạn không có quyền thao tác hoặc dữ liệu giao dịch chưa sẵn sàng.");
         return;
     }
-    const auto id = selectedId().toStdString();
-    const auto* show = creating ? nullptr : service.findShowtimeById(id);
-    if (!creating && (!show || show->getStatus() != ShowtimeStatus::SCHEDULED ||
-        !DateTime::isBefore(DateTime::getCurrentDateTime(), show->getStartAt()))) {
-        status->setText("Chọn một suất SCHEDULED chưa bắt đầu để chỉnh sửa.");
+    if (!auth.hasPermission("MOVIE_VIEW") || !auth.hasPermission("ROOM_VIEW")) {
+        status->setText("Cần quyền xem phim và phòng để chọn lịch chiếu.");
         return;
     }
-    if (creating && (!auth.hasPermission("MOVIE_VIEW") || !auth.hasPermission("ROOM_VIEW"))) {
-        status->setText("Cần quyền xem danh mục phim và phòng để chọn suất mới.");
+    const QString id = creating ? QString() : selectedId();
+    if (!creating && id.isEmpty()) {
+        status->setText("Hãy chọn một suất chiếu trong danh sách.");
         return;
+    }
+    QString movieId, roomId, startValue;
+    if (!creating) {
+        const Showtime* show = service.findShowtimeById(id.toStdString());
+        if (!show) {
+            status->setText("Suất chiếu không còn trong danh sách.");
+            refresh();
+            return;
+        }
+        movieId = QString::fromStdString(show->getMovieId());
+        roomId = QString::fromStdString(show->getRoomId());
+        startValue = QString::fromStdString(show->getStartAt());
     }
     QDialog dialog(this);
     dialog.setWindowTitle(creating ? "Thêm suất chiếu" : "Sửa suất chiếu");
     QFormLayout fields(&dialog);
-    fields.addRow("Mã suất", new QLabel(creating ? "Hệ thống cấp" : QString::fromStdString(id)));
-    QComboBox movie, room;
-    if (creating) {
-        fillMovies(&movie, movies, true);
-        if (auth.hasPermission("ROOM_VIEW")) {
-            fillRooms(&room, rooms, true);
-        }
-    } else {
-        const auto filmId = QString::fromStdString(show->getMovieId());
-        const auto roomId = QString::fromStdString(show->getRoomId());
-        movie.addItem(caption(byMovie, filmId), filmId);
-        room.addItem(caption(byRoom, roomId), roomId);
-        movie.setEnabled(false);
-        room.setEnabled(false);
+    fields.addRow("Mã suất", new QLabel(creating ? "Hệ thống cấp" : id, &dialog));
+    QComboBox movie(&dialog), room(&dialog);
+    movie.setObjectName("showtimeMovieInput");
+    room.setObjectName("showtimeRoomInput");
+    movie.addItem("Chọn phim…");
+    room.addItem("Chọn phòng…");
+    fillMovies(&movie, movies, true);
+    fillRooms(&room, rooms, true);
+    if (!creating) {
+        if (movie.findData(movieId) < 0) { movie.addItem(caption(byMovie, movieId), movieId); }
+        if (room.findData(roomId) < 0) { room.addItem(caption(byRoom, roomId), roomId); }
+        movie.setCurrentIndex(movie.findData(movieId));
+        room.setCurrentIndex(room.findData(roomId));
     }
     fields.addRow("Phim", &movie);
     fields.addRow("Phòng", &room);
-    QDateTimeEdit start(creating ? QDateTime::currentDateTime().addDays(1)
-                                 : QDateTime::fromString(QString::fromStdString(show->getStartAt()), isoFormat));
-    start.setDisplayFormat("dd/MM/yyyy HH:mm:ss");
+    const QDateTime initial = creating ? QDateTime::currentDateTime().addDays(1) :
+        QDateTime::fromString(startValue, isoFormat);
+    QDateTimeEdit start(initial, &dialog);
+    start.setObjectName("showtimeStartInput");
+    start.setDisplayFormat("yyyy-MM-dd HH:mm:ss");
     start.setCalendarPopup(true);
-    fields.addRow("Ngày và giờ bắt đầu", &start);
-    QLabel end;
-    std::string endAt;
-    // With SHOWTIME_UPDATE alone the existing slot length is visible via ShowtimeService.
-    // The service still validates the submitted end against the current movie duration.
-    const auto slotSeconds = creating ? 0 : start.dateTime().secsTo(
-        QDateTime::fromString(QString::fromStdString(show->getEndAt()), isoFormat));
-    auto preview = [&] {
-        endAt.clear();
-        end.clear();
-        CatalogUi::run(&end, [&] {
-            if (auth.hasPermission("MOVIE_VIEW")) {
-                const auto* film = movies.findMovieById(movie.currentData().toString().toStdString());
-                if (!film) {
-                    end.setText("Không tìm thấy phim.");
-                    return;
-                }
-                endAt = DateTime::addMinutes(start.dateTime().toString(isoFormat).toStdString(), film->getDurationMinutes());
-            } else {
-                endAt = start.dateTime().addSecs(slotSeconds).toString(isoFormat).toStdString();
-            }
-            end.setText(QString::fromStdString(endAt).replace('T', ' '));
-        });
-    };
-    connect(&start, &QDateTimeEdit::dateTimeChanged, &dialog, preview);
-    connect(&movie, &QComboBox::currentIndexChanged, &dialog, preview);
-    preview();
+    fields.addRow("Bắt đầu", &start);
+    QLabel end(&dialog);
+    end.setObjectName("showtimeEndPreview");
     fields.addRow("Kết thúc", &end);
-    fields.addRow("Trạng thái", new QLabel("SCHEDULED"));
-    if (creating) {
-        QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-        fields.addRow(&buttons);
-        connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-        connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        if (dialog.exec() != QDialog::Accepted) { return; }
-    } else if (!CatalogUi::confirmForm(dialog, fields, false)) {
+    fields.addRow("Trạng thái", new QLabel("Đã lên lịch", &dialog));
+    QLabel error(&dialog);
+    error.setObjectName("showtimeFormError");
+    error.setTextFormat(Qt::PlainText);
+    error.setWordWrap(true);
+    fields.addRow(&error);
+    auto preview = [&] {
+        end.clear();
+        try {
+            if (movie.currentIndex() <= 0) {
+                end.setText("Chọn phim để tính giờ kết thúc.");
+                return;
+            }
+            const Movie* selected = movies.findMovieById(movie.currentData().toString().toStdString());
+            if (!selected) {
+                end.setText("Không tìm thấy phim.");
+                return;
+            }
+            const QString startAt = start.dateTime().toString(isoFormat);
+            const std::string endAt = DateTime::addMinutes(startAt.toStdString(), selected->getDurationMinutes());
+            end.setText(displayTime(QString::fromStdString(endAt)));
+        } catch (const std::exception& exception) {
+            end.setText("Không tính được giờ kết thúc: " + QString::fromUtf8(exception.what()));
+        }
+    };
+    connect(&movie, &QComboBox::currentIndexChanged, &dialog, preview);
+    connect(&start, &QDateTimeEdit::dateTimeChanged, &dialog, preview);
+    preview();
+    QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    fields.addRow(&buttons);
+    bool changed = false;
+    connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(&buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        error.clear();
+        if (movie.currentIndex() <= 0 || room.currentIndex() <= 0) {
+            error.setText("Hãy chọn phim và phòng chiếu.");
+            return;
+        }
+        try {
+            if (!auth.hasPermission(creating ? "SHOWTIME_ADD" : "SHOWTIME_UPDATE") ||
+                !auth.hasPermission("MOVIE_VIEW") || !auth.hasPermission("ROOM_VIEW")) {
+                error.setText("Quyền thao tác hoặc quyền xem phim/phòng đã thay đổi.");
+                return;
+            }
+            if (!creating && !service.findShowtimeById(id.toStdString())) {
+                error.setText("Suất chiếu không còn tồn tại. Đóng form để tải lại.");
+                return;
+            }
+            const QString selectedMovie = movie.currentData().toString();
+            const QString selectedRoom = room.currentData().toString();
+            const Movie* film = movies.findMovieById(selectedMovie.toStdString());
+            if (!film || !rooms.findRoomById(selectedRoom.toStdString())) {
+                error.setText("Phim hoặc phòng không còn tồn tại. Đóng form để tải lại.");
+                return;
+            }
+            const std::string startAt = start.dateTime().toString(isoFormat).toStdString();
+            const std::string endAt = DateTime::addMinutes(startAt, film->getDurationMinutes());
+            Showtime values(id.toStdString(), selectedMovie.toStdString(), selectedRoom.toStdString(),
+                            startAt, endAt, ShowtimeStatus::SCHEDULED);
+            if (!(creating ? service.addShowtime(&values) : service.updateShowtime(values))) {
+                error.setText("Service từ chối thao tác. Kiểm tra lịch, ngày chiếu, phim/phòng và lịch sử vé.");
+                return;
+            }
+            changed = true;
+            dialog.accept();
+        } catch (const std::exception& exception) {
+            error.setText("Không lưu được suất chiếu: " + QString::fromUtf8(exception.what()));
+        }
+    });
+    dialog.exec();
+    if (changed) {
+        refresh();
+        if (!creating) {
+            for (int row = 0; row < table->rowCount(); ++row) {
+                if (!table->isRowHidden(row) && table->item(row, 0)->text() == id) {
+                    table->selectRow(row);
+                    break;
+                }
+            }
+        }
+        status->setText("Đã cập nhật suất chiếu trong bộ nhớ. Chưa ghi xuống tệp.");
+    }
+}
+
+void ShowtimeManagementView::cancel()
+{
+    const QString id = selectedId();
+    if (id.isEmpty()) {
+        status->setText("Hãy chọn một suất chiếu trong danh sách.");
         return;
     }
-    Showtime values(id, movie.currentData().toString().toStdString(), room.currentData().toString().toStdString(),
-                          start.dateTime().toString(isoFormat).toStdString(), endAt, ShowtimeStatus::SCHEDULED);
-    const bool changed = creating ? service.addShowtime(&values)
-                                  : service.updateShowtime(values);
-    CatalogUi::result(status, changed);
-    if (changed) {
-        refresh(byMovie->currentData().toString());
-    } else {
-        status->setText("Không thể lưu suất chiếu. Kiểm tra phim/phòng, thời gian, thời lượng và lịch trong phòng.");
-        refresh(byMovie->currentData().toString());
+    if (QMessageBox::question(this, "Hủy suất chiếu", "Hủy suất " + id + "? Vé đã bán không được tự động hủy hoặc hoàn tiền.",
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+    try {
+        if (!service.findShowtimeById(id.toStdString()) || !service.cancelShowtime(id.toStdString())) {
+            status->setText("Không thể hủy suất. Kiểm tra giờ bắt đầu và vé SOLD còn hiệu lực.");
+            return;
+        }
+        refresh();
+        status->setText("Đã hủy suất trong bộ nhớ. Chưa ghi xuống tệp.");
+    } catch (const std::exception& exception) {
+        status->setText("Không thể hủy suất: " + QString::fromUtf8(exception.what()));
+    }
+}
+
+void ShowtimeManagementView::remove()
+{
+    const QString id = selectedId();
+    if (id.isEmpty()) {
+        status->setText("Hãy chọn một suất chiếu trong danh sách.");
+        return;
+    }
+    if (QMessageBox::question(this, "Xóa suất chiếu", "Xóa hẳn suất " + id + "?",
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        return;
+    }
+    try {
+        if (!service.findShowtimeById(id.toStdString()) || !service.removeShowtime(id.toStdString())) {
+            status->setText("Không thể xóa suất. Kiểm tra lịch sử Ticket và Invoice liên kết.");
+            return;
+        }
+        refresh();
+        status->setText("Đã xóa suất trong bộ nhớ. Chưa ghi xuống tệp.");
+    } catch (const std::exception& exception) {
+        status->setText("Không thể xóa suất: " + QString::fromUtf8(exception.what()));
     }
 }

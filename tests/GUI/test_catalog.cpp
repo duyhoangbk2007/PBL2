@@ -3,6 +3,7 @@
 #include "MovieManagementView.h"
 #include "MemberManagementView.h"
 #include "SeatMapView.h"
+#include "ShowtimeManagementView.h"
 #include "ApplicationContext.h"
 
 #include <QApplication>
@@ -322,15 +323,23 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
     auto* view = page(window, "SHOWTIME_VIEW");
     auto* table = view->findChild<QTableWidget*>();
     if (!table || table->rowCount() != 4 || !snapshot(window, "suat-chieu") ||
-        !button(view, "Thêm suất chiếu")->isEnabled() || button(view, "Sửa")->isEnabled() ||
-        button(view, "Hủy suất")->isEnabled() || button(view, "Xóa suất")->isEnabled()) {
+        table->columnCount() != 5 || !button(view, "Thêm suất chiếu") || !button(view, "Sửa") ||
+        !button(view, "Hủy suất") || !button(view, "Xóa suất") ||
+        !view->findChild<QLabel*>("showtimeResultCount") ||
+        view->findChild<QLabel*>("showtimeResultCount")->text() != "4 / 4 suất") {
         return false;
     }
+    table->selectRow(0);
+    confirmDeletion(QMessageBox::Yes);
+    button(view, "Hủy suất")->click();
+    if (context.showtimes.findShowtimeById("SHW0001")->getStatus() != ShowtimeStatus::SCHEDULED ||
+        table->item(0, 4)->text() != "Đã lên lịch") { return false; }
     for (auto* box : view->findChildren<QComboBox*>()) {
         const QMap<QString, QString> criteria = {{"Phim", "MOV0002"}, {"Phòng", "ROM0002"},
-                                                {"Ngày", "2026-11-26"}, {"Trạng thái", "CANCELLED"}};
+                                                {"Trạng thái", "CANCELLED"}};
         box->setCurrentIndex(box->findData(criteria.value(box->accessibleName())));
     }
+    view->findChild<QDateEdit*>("showtimeDateFilter")->setDate(QDate(2026, 11, 26));
     if (!table->isRowHidden(0) || table->isRowHidden(1) || !table->isRowHidden(2) || !table->isRowHidden(3)) {
         return false;
     }
@@ -345,8 +354,9 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         boxes[0]->setCurrentIndex(boxes[0]->findData(QString::fromStdString(movieId)));
         boxes[1]->setCurrentIndex(boxes[1]->findData("ROM0001"));
         dialog->findChild<QDateTimeEdit*>()->setDateTime(start.addYears(-25));
-        dialog->accept();
-        return true;
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("showtimeFormError")->text().isEmpty() &&
+               boxes[0]->currentData().toString() == QString::fromStdString(movieId);
     });
     if (!invalidDialog || table->rowCount() != 4 || context.showtimes.getShowtimeCount() != 4) {
         return false;
@@ -357,11 +367,11 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         boxes[0]->setCurrentIndex(boxes[0]->findData(QString::fromStdString(movieId)));
         boxes[1]->setCurrentIndex(boxes[1]->findData("ROM0001"));
         dialog->findChild<QDateTimeEdit*>()->setDateTime(next);
-        dialog->accept();
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
         return true;
     });
     if (!opened || table->rowCount() != 5 ||
-        table->item(4, 3)->text() != next.toString("yyyy-MM-dd HH:mm:ss")) { return false; }
+        !table->item(4, 3)->text().startsWith(next.toString("yyyy-MM-dd HH:mm"))) { return false; }
     bool detailShown = false;
     table->selectRow(4);
     QTimer::singleShot(0, [&] {
@@ -371,7 +381,7 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         if (detailShown) {
             bool correctTime = false;
             for (const auto* label : dialog->findChildren<QLabel*>()) {
-                correctTime |= label->text() == next.toString(format);
+                correctTime |= label->text() == next.toString("yyyy-MM-dd HH:mm");
             }
             detailShown = correctTime;
         }
@@ -388,11 +398,41 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         Showtime concurrent("", movieId, "ROM0001", conflicting.toString(format).toStdString(),
                             conflicting.addSecs(5400).toString(format).toStdString(), ShowtimeStatus::SCHEDULED);
         if (!context.showtimes.addShowtime(&concurrent)) { return false; }
-        dialog->accept();
-        return true;
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return dialog->isVisible() && !dialog->findChild<QLabel*>("showtimeFormError")->text().isEmpty();
     });
-    return conflictDialog && context.showtimes.findShowtimeById(showId)->getStartAt() == start.toString(format).toStdString() &&
-           context.showtimes.getShowtimeCount() == 6 && table->rowCount() == 6;
+    if (!conflictDialog || context.showtimes.findShowtimeById(showId)->getStartAt() != start.toString(format).toStdString() ||
+        context.showtimes.getShowtimeCount() != 6 || table->rowCount() != 6) { return false; }
+    const QString movedId = table->item(4, 0)->text();
+    table->selectRow(4);
+    const auto movedStart = next.addDays(1);
+    const bool edited = modalAction(view, "Sửa", [&](QDialog* dialog) {
+        auto* movieInput = dialog->findChild<QComboBox*>("showtimeMovieInput");
+        auto* roomInput = dialog->findChild<QComboBox*>("showtimeRoomInput");
+        if (!movieInput || !roomInput || !movieInput->isEnabled() || !roomInput->isEnabled()) { return false; }
+        dialog->findChild<QDateTimeEdit*>()->setDateTime(movedStart);
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        return !dialog->isVisible();
+    });
+    if (!edited || context.showtimes.findShowtimeById(movedId.toStdString())->getStartAt() !=
+                       movedStart.toString(format).toStdString()) { return false; }
+    auto* showSearch = view->findChild<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
+    if (!showSearch) { return false; }
+    showSearch->setText(movedId);
+    view->findChild<QDateEdit*>("showtimeDateFilter")->setDate(movedStart.date());
+    view->findChild<ShowtimeManagementView*>()->refresh();
+    if (table->currentRow() != 4 || table->isRowHidden(4) ||
+        view->findChild<QLabel*>("showtimeResultCount")->text() != "1 / 6 suất") { return false; }
+    button(view, "Xóa bộ lọc")->click();
+    table->selectRow(4);
+    confirmDeletion(QMessageBox::Yes);
+    button(view, "Hủy suất")->click();
+    if (context.showtimes.findShowtimeById(movedId.toStdString())->getStatus() != ShowtimeStatus::CANCELLED ||
+        table->item(4, 4)->text() != "Đã hủy") { return false; }
+    table->selectRow(4);
+    confirmDeletion(QMessageBox::Yes);
+    button(view, "Xóa suất")->click();
+    return !context.showtimes.findShowtimeById(movedId.toStdString()) && table->rowCount() == 5;
 }
 }
 

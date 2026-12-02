@@ -6,6 +6,8 @@ class ShowtimeService;
 class MovieService;
 class RoomService;
 class QComboBox;
+class QDateEdit;
+class QLabel;
 
 class ShowtimeManagementView : public CatalogView
 {
@@ -18,6 +20,8 @@ private:
     void filter() override;
     void form(bool creating);
     void detail();
+    void cancel();
+    void remove();
     ShowtimeService& service;
     MovieService& movies;
     RoomService& rooms;
@@ -25,6 +29,8 @@ private:
     bool transactionReady;
     QComboBox* byMovie;
     QComboBox* byRoom;
-    QComboBox* byDate;
+    QDateEdit* byDate;
     QComboBox* byStatus;
+    QLabel* resultCount;
+    QLabel* emptyState;
 };

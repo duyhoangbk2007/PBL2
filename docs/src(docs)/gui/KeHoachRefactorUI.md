@@ -22,7 +22,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 06 | MovieManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 07 | RoomManagementView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
 | 08 | SeatMapView | Hoàng | REVIEW: View và test đã sửa; chờ build GUI tích hợp và kiểm tra trực quan |
-| 09 | ShowtimeManagementView | Hoàng | TODO |
+| 09 | ShowtimeManagementView | Hoàng | REVIEW: View và test đã sửa; chờ GUI tích hợp, kiểm tra trực quan và refresh Booking |
 | 10 | StaffManagementView | Hoàng | TODO |
 | 11 | MemberManagementView | Hoàng | TODO |
 | 12 | PricingManagementView | Kiệt | TODO |
@@ -86,9 +86,12 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 **Trạng thái Bước 08: REVIEW (02/12/2026).** `SeatMapView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng; `git diff --check` sạch. `tests/test_seat_service.cpp` đạt **43 PASS, 0 FAIL**; hồi quy `tests/test_movie_service.cpp` đạt **41 PASS, 0 FAIL** và `tests/test_room_service.cpp` đạt **43 PASS, 0 FAIL**. Chưa chạy được test GUI tích hợp hoặc kiểm tra trực quan: `test_gui_navigation` lỗi API `isAdmin()`/`isStaff()` cũ tại `test_navigation.cpp`; `pbl2_gui` lỗi API quyền và kiểu `Invoice*` tại `SalesHistoryAdapter.cpp`. Các lỗi này ngoài phạm vi Bước 08 và cần phối hợp Kiệt khi tích hợp; chưa đánh dấu DONE. `SeatRepository.md` còn nội dung lỗi thời về trạng thái kiểm tra lịch sử Ticket tại SeatService, ghi nhận để rà soát tài liệu Backend riêng sau, không sửa trong bước này.
 
 ### 09 – ShowtimeManagementView
-- [ ] Danh sách/lọc, thêm/sửa/hủy/xóa; phim/phòng qua Service có quyền đọc; giờ kết thúc theo thời lượng, Service quyết định hợp lệ.
-- [ ] Hủy khác xóa; không tự hủy vé/hoàn tiền, không sửa suất có lịch sử vé.
+- [x] Đã refactor `ShowtimeManagementView.h/.cpp` và phần Showtime trong `tests/GUI/test_catalog.cpp`: bảng thời gian gộp, bộ lọc, số kết quả, trạng thái rỗng, thêm/xem/sửa/hủy/xóa qua ShowtimeService; chọn phim/phòng theo quyền đọc, tính `endAt` theo thời lượng bằng DateTime.
+- [x] Phân biệt hủy và xóa, xác nhận riêng; không tự hủy vé/hoàn tiền. Service kiểm tra lịch, trạng thái và lịch sử Ticket/Invoice; form giữ dữ liệu khi `false` hoặc exception, refresh giữ bộ lọc/lựa chọn và hỗ trợ `refresh(movieId)`.
+- [ ] Chạy test GUI tích hợp, kiểm tra trực quan và xác nhận refresh BookingView sau khi các thành phần GUI liên quan build được.
 - Nghiệm thu: trùng lịch/khoảng nghỉ, ngày chiếu, suất quá giờ, lịch sử Ticket/Invoice và SOLD; refresh Booking.
+
+**Trạng thái Bước 09: REVIEW (02/12/2026).** `ShowtimeManagementView.cpp` và `test_catalog.cpp` biên dịch thành công trong các target CMake tương ứng; `git diff --check` sạch. `tests/test_showtime_service.cpp` đạt **58 PASS, 0 FAIL**; `tests/test_showtime_repository.cpp` đạt **85 PASS, 0 FAIL**; hồi quy MovieService **41 PASS**, RoomService **43 PASS**, SeatService **43 PASS**. Tổng năm bài test **270 PASS, 0 FAIL**. Target `test_gui_navigation` và `pbl2_gui` vẫn build thất bại do API cũ trong `test_navigation.cpp`, `SalesHistoryAdapter.cpp`, `InvoiceHistoryView.cpp` và `TicketCancellationView.cpp`, ngoài phạm vi Bước 09. Chưa chạy test GUI tích hợp, kiểm tra trực quan hoặc xác nhận refresh BookingView; cần phối hợp Kiệt và chưa đánh dấu DONE. `ShowtimeRepository.md` và wireframe v8 còn mô tả ShowtimeService chưa hoàn thiện kiểm tra lịch sử/vé SOLD; ghi nhận để cập nhật riêng sau, không sửa hai tài liệu trong bước này.
 
 ### 10 – StaffManagementView
 - [ ] Danh sách, tìm, thêm/sửa, setStaffActive hai chiều theo STAFF_DEACTIVATE; không hiển thị mật khẩu, giữ credential khi sửa hồ sơ nếu không đổi mật khẩu; không đổi role/xóa Staff/quản lý Admin.
