@@ -353,6 +353,113 @@ void testBadValues()
     invoice.unlinkReferences();
 }
 
+void testGetInvoiceTickets()
+{
+    check((is_same<decltype(declval<InvoiceService&>().getInvoiceTickets("")),
+                   vector<const Ticket*>>::value),
+          "G01: API tra vector<const Ticket*>");
+
+    Invoice own("INV0101", "SHW0001", "USR0001", "", "2026-11-29T10:00:00", 300);
+    Invoice old("INV0102", "SHW0001", "USR0001", "", "2020-01-01T10:00:00", 50);
+    Invoice other("INV0103", "SHW0001", "USR0002", "", "2026-11-29T11:00:00", 25);
+    Ticket sold = makeTicket("TKT0101", "INV0101", 100);
+    Ticket cancelled = makeTicket("TKT0102", "INV0101", 200, TicketStatus::CANCELLED, 200);
+    Ticket oldTicket = makeTicket("TKT0103", "INV0102", 50);
+    Ticket otherTicket = makeTicket("TKT0104", "INV0103", 25);
+    if (!sold.linkInvoice(&own) || !cancelled.linkInvoice(&own) ||
+        !oldTicket.linkInvoice(&old) || !otherTicket.linkInvoice(&other))
+    {
+        throw runtime_error("Khong tao duoc lien ket G01 test");
+    }
+
+    auto populate = [&](Fixture& f)
+    {
+        f.invoices.items = {&own, &old, &other};
+        f.tickets.items = {&sold, &cancelled, &oldTicket, &otherTicket};
+    };
+    Fixture ownRights(OWN);
+    populate(ownRights);
+    check(throwsError([&] { ownRights.service.getInvoiceTickets("INV0101"); }),
+          "G01: chua dang nhap bi tu choi");
+    ownRights.login();
+    auto ownTickets = ownRights.service.getInvoiceTickets("INV0101");
+    check(ownTickets.size() == 2 && ownTickets[0] == &sold &&
+          ownTickets[1] == &cancelled &&
+          ownTickets[0]->getStatus() == TicketStatus::SOLD &&
+          ownTickets[1]->getStatus() == TicketStatus::CANCELLED,
+          "G01: OWN tra du SOLD va CANCELLED dung hoa don");
+    auto oldTickets = ownRights.service.getInvoiceTickets("INV0102");
+    check(oldTickets.size() == 1 && oldTickets[0] == &oldTicket,
+          "G01: OWN xem hoa don cu cua minh");
+    check(throwsError([&] { ownRights.service.getInvoiceTickets("INV0103"); }),
+          "G01: OWN khong xem hoa don nguoi khac");
+    check(throwsError([&] { ownRights.service.getInvoiceTickets("INV9999"); }),
+          "G01: hoa don khong ton tai bi tu choi");
+
+    Fixture allRights(ALL);
+    populate(allRights);
+    allRights.login("staff");
+    auto allTickets = allRights.service.getInvoiceTickets("INV0101");
+    check(allTickets.size() == 2 && allTickets[0] == &sold &&
+          allTickets[1] == &cancelled &&
+          allRights.service.getInvoiceTickets("INV0102")[0] == &oldTicket,
+          "G01: ALL xem hoa don moi va cu cua nguoi khac");
+    Fixture both(BOTH);
+    populate(both);
+    both.login();
+    auto otherTickets = both.service.getInvoiceTickets("INV0103");
+    check(otherTickets.size() == 1 && otherTickets[0] == &otherTicket,
+          "G01: co ca OWN va ALL uu tien ALL");
+    Fixture denied("ADMIN|ROOM_VIEW\nSTAFF|ROOM_VIEW\n");
+    populate(denied);
+    denied.login();
+    check(throwsError([&] { denied.service.getInvoiceTickets("INV0101"); }),
+          "G01: khong co quyen bi tu choi");
+
+    allRights.invoices.loaded = false;
+    check(throwsError([&] { allRights.service.getInvoiceTickets("INV0101"); }),
+          "G01: InvoiceRepo chua load bi tu choi");
+    allRights.invoices.loaded = true;
+    allRights.tickets.loaded = false;
+    check(throwsError([&] { allRights.service.getInvoiceTickets("INV0101"); }),
+          "G01: TicketRepo chua load bi tu choi");
+    allRights.tickets.loaded = true;
+    allRights.tickets.items.clear();
+    check(throwsError([&] { allRights.service.getInvoiceTickets("INV0101"); }),
+          "G01: hoa don khong co ve bi tu choi");
+    allRights.tickets.items = {&sold, &oldTicket, &otherTicket};
+    check(throwsError([&] { allRights.service.getInvoiceTickets("INV0101"); }),
+          "G01: thieu ve lien ket bi tu choi");
+    Ticket unlinked = makeTicket("TKT0105", "INV0101", 200, TicketStatus::CANCELLED, 200);
+    allRights.tickets.items = {&sold, &unlinked, &oldTicket, &otherTicket};
+    check(throwsError([&] { allRights.service.getInvoiceTickets("INV0101"); }),
+          "G01: ve sai lien ket bi tu choi");
+    allRights.tickets.items = {&sold, &cancelled, &oldTicket, &otherTicket};
+    Invoice wrongTotal("INV0106", "SHW0001", "USR0002", "", "2026-11-29T12:00:00", 26);
+    Ticket wrongTotalTicket = makeTicket("TKT0106", "INV0106", 25);
+    if (!wrongTotalTicket.linkInvoice(&wrongTotal))
+    {
+        throw runtime_error("Khong tao duoc lien ket tong tien G01 test");
+    }
+    allRights.invoices.items.push_back(&wrongTotal);
+    allRights.tickets.items.push_back(&wrongTotalTicket);
+    check(throwsError([&] { allRights.service.getInvoiceTickets("INV0106"); }),
+          "G01: tong tien khong khop bi tu choi");
+    check(own.getTotalAmount() == 300 && own.getTicketCount() == 2 &&
+          sold.getStatus() == TicketStatus::SOLD && sold.getRefundAmount() == 0 &&
+          cancelled.getStatus() == TicketStatus::CANCELLED &&
+          cancelled.getRefundAmount() == 200 &&
+          ownRights.invoices.writes == 0 && ownRights.tickets.writes == 0 &&
+          allRights.invoices.writes == 0 && allRights.tickets.writes == 0 &&
+          both.invoices.writes == 0 && both.tickets.writes == 0 &&
+          denied.invoices.writes == 0 && denied.tickets.writes == 0,
+          "G01: khong doi du lieu hoac goi add/update/remove/save");
+    wrongTotal.unlinkReferences();
+    own.unlinkReferences();
+    old.unlinkReferences();
+    other.unlinkReferences();
+}
+
 int main()
 {
     try
@@ -361,6 +468,7 @@ int main()
         testScopeAndHistory();
         testMoneyAndIntegrity();
         testBadValues();
+        testGetInvoiceTickets();
     }
     catch (const exception& error)
     {

@@ -167,6 +167,12 @@ const Invoice* InvoiceService::findInvoiceById(const string& invoiceId)
     return findAccessibleInvoice(invoiceId);
 }
 
+vector<const Ticket*> InvoiceService::getInvoiceTickets(const string& invoiceId)
+{
+    Invoice* invoice = requireInvoice(invoiceId);
+    return getValidTickets(invoice);
+}
+
 bool compareInvoices(const Invoice* first, const Invoice* second)
 {
     if (first->getCreatedAt() != second->getCreatedAt())

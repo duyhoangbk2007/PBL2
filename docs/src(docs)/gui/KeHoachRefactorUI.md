@@ -10,7 +10,7 @@ AI chủ động code GUI, QSS, helper, adapter, CMake, script chạy và test G
 
 ## 2. Tiến độ
 
-Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo yêu cầu ngày 01/12/2026; Bước 03 đã kiểm thử riêng ApplicationContext nhưng target GUI đầy đủ còn lỗi ở các màn hình cũ. Backend có mốc 473 PASS theo báo cáo, chưa chạy lại toàn bộ. Tiến độ 2/16 (12,5%). Trạng thái: TODO, IN_PROGRESS, REVIEW, BLOCKED, DONE. Chỉ DONE khi đạt nghiệm thu; bước 13 gồm A/B.
+Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo yêu cầu ngày 01/12/2026; Bước 03 đã kiểm thử riêng ApplicationContext nhưng target GUI đầy đủ còn lỗi ở các màn hình cũ. Backend đã chạy lại 11 Service sau G01: 489 PASS, 0 FAIL; G01 chưa tích hợp GUI. Tiến độ 2/16 (12,5%). Trạng thái: TODO, IN_PROGRESS, REVIEW, BLOCKED, DONE. Chỉ DONE khi đạt nghiệm thu; bước 13 gồm A/B.
 
 | Bước | Nhiệm vụ | Phụ trách | Trạng thái |
 |---|---|---|---|
@@ -26,7 +26,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 10 | StaffManagementView | Hoàng | TODO |
 | 11 | MemberManagementView | Hoàng | TODO |
 | 12 | PricingManagementView | Kiệt | REVIEW: test riêng 16/16 PASS; GUI đầy đủ chưa build |
-| 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | 13A REVIEW: 15/15 PASS, chi tiết vé BLOCKED; 13B REVIEW: 15/15 PASS, số vé/phim thiếu API |
+| 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | 13A REVIEW: 15/15 PASS, Backend G01 xong, GUI chi tiết vé chưa tích hợp; 13B REVIEW: 15/15 PASS, số vé/phim thiếu API |
 | 14 | BookingAdapter, BookingView | Kiệt | REVIEW: test riêng 21/21 PASS; GUI đầy đủ chưa build |
 | 15 | TicketCancellationView | Kiệt | BLOCKED: thiếu API đọc vé/preview hoàn; test an toàn 18/18 PASS |
 | 16 | Kiểm thử tích hợp | Hoàng và Kiệt | TODO |
@@ -107,11 +107,13 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 
 **Kết quả 13A (01/12/2026):** Lịch sử dùng `InvoiceService::getInvoiceHistory()`/`findInvoiceById()` trả con trỏ const, lấy trạng thái, tiền hoàn và còn lại qua Service; lọc mã nhân viên bằng API Service, phim/suất trong tập đã được Service phân quyền. OWN chỉ liệt kê hôm nay nhưng tra mã cũ của mình; ALL theo Permission, không theo role. Bỏ dữ liệu DEMO khỏi InvoiceHistoryView. Test riêng **15 PASS / 0 FAIL / TOTAL 15, exit 0** (quyền tùy chỉnh, ngày, mã, hóa đơn không tồn tại, hủy một phần/toàn bộ, lỗi nạp Ticket, hộp thoại API Gap); CTest liên quan **6/6 PASS, exit 0**. `SalesHistoryAdapter.cpp`/`InvoiceHistoryView.cpp` biên dịch; `pbl2_gui` **FAIL, exit 1** tại View Bước 10, 14, 15. Chưa test dữ liệu vé hỏng sau nạp, hóa đơn cũ OWN trong fixture này, chi tiết từng vé hoặc GUI đầy đủ; giữ **REVIEW**. Không triển khai 13B hay hủy vé.
 
+**Cập nhật G01 (02/12/2026):** Backend `getInvoiceTickets()` đã khớp Markdown và đạt 16/16 test mới; InvoiceService đạt 50/50, hồi quy 11 Service 489/489 PASS, mọi exit code 0. Test G01 dùng fake Repository; chưa kiểm thử tích hợp Repository thực hoặc lưu nạp TXT. InvoiceHistoryView chưa gọi API mới, chưa hiển thị bảng vé; 13A vẫn **REVIEW**, G01 chưa hoàn tất ở GUI.
+
 ### 13B – ReportView
 - [ ] Dùng 7 API ReportService, REPORT_VIEW, lọc ngày/tháng [from,to); tổng bán/hoàn/thuần (có thể âm), số vé bán/hủy, top phim đúng Contract; không tự tính số vé theo phim nếu thiếu API.
 - Nghiệm thu: kỳ rỗng, hoàn khác kỳ, top hòa doanh thu, lỗi dữ liệu ngoài kỳ. Bước 13 DONE khi A/B đều đạt.
 
-**Kết quả 13B (01/12/2026):** ReportView chỉ hiển thị dữ liệu thật qua 7 API ReportService, kiểm tra `REPORT_VIEW` thay vì role, dùng khoảng `[from,to)` với ngày cuối trên UI chuyển thành 00:00 ngày kế. Biểu đồ dùng `getActualRevenue()` cho từng ngày hoặc từng tháng khi kỳ dài; bảng phim dùng `getTopMovies()` và `getMovieRevenue()`, cột số vé/phim hiển thị `—` theo G03. Đã bỏ chế độ DEMO khỏi ReportView và xóa số liệu cũ khi áp dụng kỳ mới. Test riêng **15 PASS / 0 FAIL / TOTAL 15, exit 0** (kỳ rỗng/sai, doanh thu âm, hoàn khác kỳ, xếp hạng hòa, quyền tùy chỉnh, lỗi nạp Ticket ngoài kỳ); hồi quy InvoiceHistoryView **15/15 PASS**; CTest liên quan **7/7 PASS, exit 0**. ReportView và adapter biên dịch; `pbl2_gui` **FAIL, exit 1** tại View Bước 10, 14, 15. Chưa kiểm thử dữ liệu hỏng sau nạp hay giao diện ứng dụng đầy đủ; 13B **REVIEW**, Bước 13 chưa DONE vì G01 và build GUI.
+**Kết quả 13B (01/12/2026):** ReportView chỉ hiển thị dữ liệu thật qua 7 API ReportService, kiểm tra `REPORT_VIEW` thay vì role, dùng khoảng `[from,to)` với ngày cuối trên UI chuyển thành 00:00 ngày kế. Biểu đồ dùng `getActualRevenue()` cho từng ngày hoặc từng tháng khi kỳ dài; bảng phim dùng `getTopMovies()` và `getMovieRevenue()`, cột số vé/phim hiển thị `—` theo G03. Đã bỏ chế độ DEMO khỏi ReportView và xóa số liệu cũ khi áp dụng kỳ mới. Test riêng **15 PASS / 0 FAIL / TOTAL 15, exit 0** (kỳ rỗng/sai, doanh thu âm, hoàn khác kỳ, xếp hạng hòa, quyền tùy chỉnh, lỗi nạp Ticket ngoài kỳ); hồi quy InvoiceHistoryView **15/15 PASS**; CTest liên quan **7/7 PASS, exit 0**. ReportView và adapter biên dịch; `pbl2_gui` **FAIL, exit 1** tại View Bước 10, 14, 15. Chưa kiểm thử dữ liệu hỏng sau nạp hay giao diện ứng dụng đầy đủ; 13B **REVIEW**, Bước 13 chưa DONE vì G01 chưa tích hợp GUI và build GUI chưa đạt.
 
 ### 14 – BookingAdapter, BookingView
 - [ ] Chọn phim/suất, getAvailableSeats trả vector<const Seat*>; không suy vector rỗng luôn là hết ghế.
@@ -142,7 +144,7 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 
 | Mã | Vấn đề | Xử lý |
 |---|---|---|
-| G01 | `InvoiceService` trả `const Invoice*` nhưng `Invoice::getTicketAt()` không const; Service chưa có API chi tiết vé | BLOCKED cho bảng vé 13A: cần API đọc `const Ticket*` theo hóa đơn, giữ kiểm tra INVOICE_VIEW_OWN/ALL và toàn vẹn liên kết; hiện chỉ hiển thị tóm tắt hóa đơn |
+| G01 | `InvoiceService::getInvoiceTickets(invoiceId)` đã triển khai, trả `vector<const Ticket*>` theo INVOICE_VIEW_OWN/ALL | Backend hoàn thành trong phạm vi fake Repository: InvoiceService 50/50 PASS (34 cũ + 16 mới), hồi quy 11 Service 489/489 PASS, mọi exit code 0. Chưa kiểm thử tích hợp Invoice/Ticket Repository thực hoặc lưu nạp TXT; InvoiceHistoryView vẫn chỉ hiện tóm tắt, chưa tích hợp API, nên G01 chưa RESOLVED toàn bộ và 13A tiếp tục REVIEW. |
 | G02 | BookingService chỉ có `cancelTicket(id,reason,refundConfirmed)`; InvoiceService không có API đọc `const Ticket*` hoặc preview hoàn/điều kiện hủy | BLOCKED Bước 15: cần API Service tra mã vé có TICKET_CANCEL (và quyền đọc thích hợp), trả snapshot vé gồm hóa đơn, trạng thái, suất, paidAmount/refundAmount và kết quả kiểm tra khả năng hủy hoặc preview hoàn; Service vẫn quyết định cuối cùng khi `cancelTicket()`. GUI khóa nút hủy đến khi có API và test, không bypass qua Repository/Model mutable. |
 | G03 | ReportService thiếu số vé theo phim | LIMITATION: cột hiển thị `—`; nếu cần số liệu, đề xuất API đọc `getMovieSoldTicketCount(movieId,from,to)` yêu cầu REPORT_VIEW và cùng kiểm tra toàn vẹn như doanh thu phim; không tự tính trong GUI |
 | G04 | Thiếu API preflight khóa sơ đồ | LIMITATION: dùng kết quả SeatService |

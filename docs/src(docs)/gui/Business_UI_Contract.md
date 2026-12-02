@@ -189,14 +189,15 @@ Booking chỉ đổi RAM, không save, không storageFailed. Rollback khi thêm 
 | API | Trả về |
 |---|---|
 | `findInvoiceById(invoiceId)` | const Invoice* |
+| `getInvoiceTickets(invoiceId)` | vector<const Ticket*> gồm cả SOLD và CANCELLED của hóa đơn |
 | `getInvoiceHistory(from,to,staffId="",memberId="")` | vector<const Invoice*> |
 | `getInvoiceStatus(invoiceId)` | InvoiceStatus |
 | `getRefundAmount(invoiceId)` | double |
 | `getRemainingAmount(invoiceId)` | double |
 
-Trường Invoice: invoiceId, showtimeId, staffId, memberId, createdAt, totalAmount. Trường Ticket: ticketId, invoiceId, showtimeId, seatId, ticketType, basePrice, discountAmount, paidAmount, pointsEarned, status, cancelledAt, cancelledBy, cancelReason, refundAmount. Chỉ đọc trường vé qua API const hợp lệ.
+Trường Invoice: invoiceId, showtimeId, staffId, memberId, createdAt, totalAmount. Trường Ticket: ticketId, invoiceId, showtimeId, seatId, ticketType, basePrice, discountAmount, paidAmount, pointsEarned, status, cancelledAt, cancelledBy, cancelReason, refundAmount. `getInvoiceTickets()` trả con trỏ mượn chỉ đọc; GUI không sửa dữ liệu qua con trỏ liên kết của Model dù hạn chế const sâu vẫn còn.
 
-Tất cả yêu cầu INVOICE_VIEW_ALL hoặc INVOICE_VIEW_OWN; ALL ưu tiên nếu có cả hai. OWN chỉ hóa đơn do mình lập, lịch sử trong ngày hiện tại, tra mã hóa đơn cũ của mình được phép. Không dùng role để chọn phạm vi. ALL xem nhiều ngày/người lập; lọc tùy chọn bằng ID. Không lấy toàn bộ rồi lọc quyền tại UI. Trạng thái ACTIVE/PARTIALLY_CANCELLED/CANCELLED, tổng gốc không đổi. Dùng Service để lấy trạng thái, hoàn và còn lại. Không tự tính lại từ bảng hiển thị. Chi tiết vé cần API đọc const phù hợp (xem mục 6). Lịch sử sắp createdAt giảm dần, hòa thì invoiceId tăng dần. findInvoiceById chỉ trả nullptr khi không có mã; hóa đơn người khác ngoài phạm vi OWN ném runtime_error. Hai API tra cứu/lịch sử cần InvoiceRepository đã load; không bảo đảm đã đối chiếu vé. Ba API trạng thái/tiền cần thêm TicketRepository và kiểm tra liên kết, tổng tiền, trạng thái, hoàn tiền; mã không tồn tại ném invalid_argument. Khoảng lọc sai hoặc OWN vượt ngày hiện tại ném invalid_argument; lọc staff khác khi OWN ném runtime_error. ACTIVE = toàn SOLD, PARTIALLY_CANCELLED = có cả hai trạng thái, CANCELLED = toàn CANCELLED.
+Tất cả yêu cầu INVOICE_VIEW_ALL hoặc INVOICE_VIEW_OWN; ALL ưu tiên nếu có cả hai. OWN chỉ hóa đơn do mình lập, lịch sử trong ngày hiện tại, tra mã hóa đơn cũ của mình được phép. Không dùng role để chọn phạm vi. ALL xem nhiều ngày/người lập; lọc tùy chọn bằng ID. Không lấy toàn bộ rồi lọc quyền tại UI. Trạng thái ACTIVE/PARTIALLY_CANCELLED/CANCELLED, tổng gốc không đổi. Dùng Service để lấy trạng thái, hoàn và còn lại. Không tự tính lại từ bảng hiển thị. Chi tiết vé dùng `getInvoiceTickets()` sau khi GUI tích hợp; API này chưa có trong InvoiceHistoryView. Lịch sử sắp createdAt giảm dần, hòa thì invoiceId tăng dần. `findInvoiceById()` chỉ trả nullptr khi không có mã; hóa đơn người khác ngoài phạm vi OWN ném runtime_error. Hai API tra cứu/lịch sử cần InvoiceRepository đã load; không bảo đảm đã đối chiếu vé. `getInvoiceTickets()` và ba API trạng thái/tiền cần thêm TicketRepository, kiểm tra liên kết, tổng tiền, trạng thái và tiền hoàn; mã không tồn tại ném invalid_argument. Thiếu quyền, chưa load hoặc dữ liệu không nhất quán truyền lỗi từ Service; GUI báo lỗi, không hiển thị danh sách vé rỗng như kết quả hợp lệ và không tự load/save. Khoảng lọc sai hoặc OWN vượt ngày hiện tại ném invalid_argument; lọc staff khác khi OWN ném runtime_error. ACTIVE = toàn SOLD, PARTIALLY_CANCELLED = có cả hai trạng thái, CANCELLED = toàn CANCELLED.
 
 ### 3.11 ReportService – ReportView, SalesHistoryAdapter
 
@@ -236,7 +237,7 @@ Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xó
 
 | Vấn đề | Cách xử lý |
 |---|---|
-| Invoice trả const Invoice* nhưng getTicketAt hiện không const | Xác minh Model hiện tại; nếu chưa có đường đọc hợp lệ, báo gap, không const_cast hoặc truy cập Repository từ View |
+| Invoice trả const Invoice* nhưng getTicketAt hiện không const | Backend G01 đã bổ sung `InvoiceService::getInvoiceTickets()` và kiểm thử bằng fake Repository; InvoiceHistoryView chưa tích hợp. Dùng API Service này để đọc vé, không const_cast hoặc truy cập Repository từ View |
 | Không có API tra cứu Ticket trực tiếp hoặc preview hoàn tiền riêng | Chỉ dùng dữ liệu vé được phép truy cập qua API hợp lệ; báo gap nếu luồng hủy không thể hoàn chỉnh |
 | Không có API hỏi trước khóa sơ đồ | Gọi thao tác SeatService, xử lý từ chối; không sao chép helper private |
 | Không có số vé theo phim trong ReportService | Không tự tính; bỏ/đánh dấu cột chưa hỗ trợ |
@@ -252,7 +253,7 @@ Nếu gap cản trở chức năng bắt buộc, Codex báo API cần bổ sung,
 - Kiểm tra quyền mặc định và quyền tùy chỉnh, đăng xuất/phiên hết hiệu lực, dữ liệu rỗng, false/null/exception.
 - CRUD danh mục, bật/tắt, lịch sử tham chiếu, giá, bán/hủy, undo, hóa đơn OWN/ALL, báo cáo và làm mới liên màn hình.
 - Kiểm tra giao dịch RAM, lưu khi thoát, mở lại, lỗi load/save, không ghi đè dữ liệu thật; test rollback lỗi còn thiếu phải được ghi nhận.
-- Chạy hồi quy Backend (mốc 473 PASS theo báo cáo tích hợp) và GUI; ghi kết quả thực tế, không coi mốc cũ là kết quả mới.
+- Chạy hồi quy Backend (mốc mới 489 PASS cho 11 Service sau G01; mốc trước G01 là 473 PASS) và GUI; ghi kết quả thực tế, không coi mốc cũ là kết quả mới.
 
 ## 8. Nguồn tham chiếu và ưu tiên
 
