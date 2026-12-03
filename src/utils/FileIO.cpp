@@ -1,5 +1,6 @@
 #include "FileIO.h"
 #include <fstream>
+#include <filesystem>
 using namespace std;
 
 
@@ -21,17 +22,31 @@ bool FileIO::readLines(const string& path, vector<string>& lines) {
     return true;
 }
 
-bool FileIO::writeLines(const string& path, const vector<string>& lines) {
-    ofstream file(path);
+bool FileIO::writeLines(const string& path, const vector<string>& lines)
+{
+    string tempPath = path + ".tmp";
+    ofstream file(tempPath);
     if (!file.is_open())
+    {
         return false;
-    for (const string& line : lines) {
+    }
+    for (const string& line : lines)
+    {
         file << line << '\n';
-
-        if (!file)
-            return false;
     }
     file.close();
-    return !file.fail();
+    error_code ec;
+    if (file.fail())
+    {
+        filesystem::remove(tempPath, ec);
+        return false;
+    }
+    filesystem::rename(tempPath, path, ec);
+    if (ec)
+    {
+        filesystem::remove(tempPath, ec);
+        return false;
+    }
+    return true;
 }
     
