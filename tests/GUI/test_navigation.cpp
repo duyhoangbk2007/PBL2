@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QLineEdit>
 #include <QMap>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QUuid>
@@ -16,11 +17,16 @@
 #include <QScrollArea>
 #include <QStackedWidget>
 #include <QTest>
+#include <QTimer>
+#include <cstdio>
 
 int testHistory();
 
 int main(int argc, char* argv[])
 {
+    qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& message) {
+        std::fprintf(stderr, "%s\n", qPrintable(message));
+    });
     QApplication app(argc, argv);
     if (app.arguments().contains("--history")) {
         return testHistory();
@@ -84,7 +90,7 @@ int main(int argc, char* argv[])
         !signIn(window, "manager", secret + "-incorrect") || context.auth.isLoggedIn() ||
         !window.findChild<QLabel*>("loginError")->isVisible() ||
         !signIn(window, "inactive", secret) || context.auth.isLoggedIn() ||
-        !signIn(window, "manager", secret) || !context.auth.isAdmin()) {
+        !signIn(window, "manager", secret) || !context.auth.hasPermission("STAFF_VIEW")) {
         qCritical("Initial login, rejection or admin session failed");
         return 1;
     }
@@ -162,7 +168,8 @@ int main(int argc, char* argv[])
             && window.findChild<QLineEdit*>("username")->text().isEmpty()
             && window.findChild<QLineEdit*>("password")->text().isEmpty();
     };
-    if (!logout() || !signIn(window, "cashier2", secret) || !context.auth.isStaff()) {
+    if (!logout() || !signIn(window, "cashier2", secret) ||
+        !context.auth.hasPermission("TICKET_SELL") || context.auth.hasPermission("STAFF_VIEW")) {
         qCritical("Account switch failed");
         return 1;
     }
@@ -204,6 +211,42 @@ int main(int argc, char* argv[])
     allowed = limitedWindow.findChild<QButtonGroup*>();
     if (!restricted.auth.isLoggedIn() || !allowed || !allowed->buttons().isEmpty()) {
         qCritical("Empty permission set granted a page");
+        return 1;
+    }
+    if (!signIn(window, "manager", secret)) {
+        qCritical("Could not reopen session for transaction lock test");
+        return 1;
+    }
+    const QByteArray ticketsBeforeLock = [&] {
+        QFile file(data.filePath("tickets.txt"));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }();
+    context.blockSaving();
+    auto* lockedPages = window.findChild<QStackedWidget*>("pages");
+    if (!context.isSavingBlocked() || !lockedPages || lockedPages->isEnabled() ||
+        context.saveAll().isEmpty()) {
+        qCritical("Transaction lock did not disable pages and saving");
+        return 1;
+    }
+    bool saveErrorShown = false;
+    QTimer::singleShot(0, [&] {
+        auto* alert = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        saveErrorShown = alert && alert->text().contains("RAM");
+        if (alert) { alert->accept(); }
+    });
+    if (window.close() || !saveErrorShown || !window.isVisible()) {
+        qCritical("closeEvent accepted untrusted RAM or hid save failure");
+        return 1;
+    }
+    if (!logout() || !signIn(window, "manager", secret) ||
+        window.findChild<QStackedWidget*>("pages")->isEnabled() ||
+        !context.isSavingBlocked() || context.saveAll().isEmpty()) {
+        qCritical("Logout/login bypassed transaction lock");
+        return 1;
+    }
+    QFile ticketsAfterLock(data.filePath("tickets.txt"));
+    if (!ticketsAfterLock.open(QIODevice::ReadOnly) || ticketsAfterLock.readAll() != ticketsBeforeLock) {
+        qCritical("Transaction lock wrote ticket TXT");
         return 1;
     }
     return 0;

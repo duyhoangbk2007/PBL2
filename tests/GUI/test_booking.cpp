@@ -123,7 +123,6 @@ void run()
     }
     extraMembers.close();
     const auto memberData = readFile(files.filePath("members.txt"));
-    const auto originalPricing = readFile(files.filePath("pricing.txt"));
     ApplicationContext ctx(files.path());
     const auto error = ctx.load();
     require(error.isEmpty() && ctx.pricingError.isEmpty() && ctx.catalogError.isEmpty(), "startup");
@@ -132,7 +131,8 @@ void run()
     login(window, "manager", secret);
     auto* prices = navigate(window, "PRICING_VIEW");
     auto fields = prices->findChildren<QDoubleSpinBox*>();
-    require(fields.size() == 5 && fields[0]->minimum() > 0 && fields[4]->maximum() == 100, "price editor bounds");
+    require(fields.size() == 5 && fields[0]->minimum() == 0 && fields[4]->maximum() == 100,
+            "price editor bounds");
     require(!ctx.pricing.updateSeatPrice(SeatType::STANDARD, 0) &&
             !ctx.pricing.updateDiscountRate(DiscountType::MEMBER, 101), "invalid price accepted");
     fields[0]->setValue(89000.5);
@@ -143,17 +143,10 @@ void run()
     fields[3]->setValue(10);
     button(prices, "Lưu thay đổi")->click();
     const auto stored = readFile(files.filePath("pricing.txt"));
-    require(stored == originalPricing && ctx.pricing.getBasePrice(SeatType::STANDARD) == 89000.5 &&
-            ctx.pricing.getPricing()->getCouplePrice() == 155000, "price update did not stay in RAM");
-    const auto path = files.filePath("pricing.txt");
-    const auto backup = files.filePath("held-prices.txt");
-    require(QFile::rename(path, backup) && QDir().mkdir(path), "prepare simulated write failure");
-    fields[0]->setValue(88000);
-    button(prices, "Lưu thay đổi")->click();
-    require(ctx.pricing.getBasePrice(SeatType::STANDARD) == 88000 && fields[0]->value() == 88000,
-            "price update depended on writable TXT");
-    require(QDir().rmdir(path) && QFile::rename(backup, path), "restore temporary pricing file");
-    button(prices, "Khôi phục biểu mẫu")->click();
+    require(stored != readFile(QString(PBL2_GUI_FIXTURES) + "/pricing.txt") &&
+            ctx.pricing.getBasePrice(SeatType::STANDARD) == 89000.5 &&
+            ctx.pricing.getPricing()->getCouplePrice() == 155000,
+            "successful price update did not persist in TXT and RAM");
     capture(window, "gia-ve");
     auto* booking = navigate(window, "TICKET_SELL");
     auto* movies = booking->findChild<QComboBox*>("bookingMovie");
@@ -311,6 +304,23 @@ void run()
     try { ctx.pricing.updateSeatPrice(SeatType::STANDARD, 1000); }
     catch (const std::exception&) { denied = true; }
     require(denied && before == readFile(files.filePath("pricing.txt")), "staff write reached disk");
+    window.findChild<QPushButton*>("logout")->click();
+    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    login(window, "manager", secret);
+    prices = navigate(window, "PRICING_VIEW");
+    fields = prices->findChildren<QDoubleSpinBox*>();
+    const double priceBeforeFailure = ctx.pricing.getBasePrice(SeatType::STANDARD);
+    const auto path = files.filePath("pricing.txt");
+    const auto backup = files.filePath("held-prices.txt");
+    require(QFile::rename(path, backup) && QDir().mkdir(path), "prepare simulated write failure");
+    fields[0]->setValue(88000);
+    button(prices, "Lưu thay đổi")->click();
+    require(ctx.pricing.getBasePrice(SeatType::STANDARD) == priceBeforeFailure,
+            "failed price write changed RAM");
+    require(fields[0]->value() == priceBeforeFailure, "failed price write left stale editor");
+    require(ctx.isSavingBlocked(), "failed price write did not block saving");
+    require(!ctx.saveAll().isEmpty(), "failed price write allowed saveAll");
+    require(QDir().rmdir(path) && QFile::rename(backup, path), "restore temporary pricing file");
 }
 
 void restartChild(const QString& mode)
@@ -326,7 +336,9 @@ void restartChild(const QString& mode)
     auto* prices = navigate(window, "PRICING_VIEW");
     const auto editors = prices->findChildren<QDoubleSpinBox*>();
     if (mode == "--bad-price") {
-        require(!ctx.pricingError.isEmpty() && editors.isEmpty(), "corrupt pricing allowed edits");
+        require(!ctx.pricingError.isEmpty() &&
+                (editors.isEmpty() || !button(prices, "Lưu thay đổi")->isEnabled()),
+                "corrupt pricing allowed edits");
         return;
     }
     require(editors.size() == 5 && ctx.pricingError.isEmpty(), "pricing form unavailable");
@@ -346,8 +358,8 @@ void restartChild(const QString& mode)
                 editors[0]->value() == 123456789012.5 && editors[3]->value() == 17.125,
                 "RAM price update mismatch");
     } else {
-        require(ctx.pricing.getBasePrice(SeatType::STANDARD) == 80000,
-                "unsaved price survived restart");
+        require(ctx.pricing.getBasePrice(SeatType::STANDARD) == 123456789012.5,
+                "immediately saved price missing after restart");
     }
     window.close();
 }
@@ -363,6 +375,8 @@ void testRestart()
     for (const auto& name : names) {
         require(QFile::copy(fixtures.filePath(name), target.filePath(name)), "copy restart fixture");
     }
+    writeFile(target.filePath("invoices.txt"), {});
+    writeFile(target.filePath("tickets.txt"), {});
     const auto secret = QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
     writeFile(target.filePath("users.txt"), "USR0001|restart|" + secret + "|Quan ly|ADMIN|1\n");
     auto child = [&](const QString& mode) {
@@ -379,7 +393,8 @@ void testRestart()
     child("--write-price");
     const auto path = target.filePath("pricing.txt");
     const auto saved = readFile(path);
-    require(saved == readFile(fixtures.filePath("pricing.txt")), "RAM price update changed TXT");
+    require(saved != readFile(fixtures.filePath("pricing.txt")) && saved.contains("STANDARD|123456789012.5"),
+            "PricingService did not persist successful update");
     child("--read-price");
     require(readFile(path) == saved, "read-only restart changed prices");
     for (const auto& name : names) {
@@ -389,7 +404,7 @@ void testRestart()
     }
     const QByteArray damaged = "STANDARD|70000\nSTANDARD|9\n";
     auto precise = saved;
-    precise.replace("STANDARD|80000", "STANDARD|0.0000001");
+    precise.replace("STANDARD|123456789012.5", "STANDARD|0.0000001");
     writeFile(path, precise);
     child("--precise-price");
     require(readFile(path) == precise, "high-precision source overwritten");

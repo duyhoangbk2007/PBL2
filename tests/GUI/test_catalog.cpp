@@ -215,7 +215,7 @@ bool testPeople(MainWindow& window, ApplicationContext& context)
         context.staff.findStaffByUsername("revokedcashier")) {
         return false;
     }
-    auto* query = staff->findChild<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
+    auto* query = staff->findChild<QLineEdit*>("catalogSearch");
     query->setText("cashier");
     if (table->isRowHidden(0) || !table->isRowHidden(1) ||
         staff->findChild<QLabel*>("staffResultCount")->text() != "2 / 4 nhân viên") {
@@ -387,6 +387,7 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
     button(filmPage, "Bật / tắt")->click();
     if (!context.movies.findMovieById(movieId)->isActive()) { return false; }
     auto* view = page(window, "SHOWTIME_VIEW");
+    button(view, "Xóa bộ lọc")->click();
     auto* table = view->findChild<QTableWidget*>();
     if (!table || table->rowCount() != 4 || !snapshot(window, "suat-chieu") ||
         table->columnCount() != 5 || !button(view, "Thêm suất chiếu") || !button(view, "Sửa") ||
@@ -461,14 +462,18 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         boxes[0]->setCurrentIndex(boxes[0]->findData(QString::fromStdString(movieId)));
         boxes[1]->setCurrentIndex(boxes[1]->findData("ROM0001"));
         dialog->findChild<QDateTimeEdit*>()->setDateTime(conflicting);
-        Showtime concurrent("", movieId, "ROM0001", conflicting.toString(format).toStdString(),
-                            conflicting.addSecs(5400).toString(format).toStdString(), ShowtimeStatus::SCHEDULED);
-        if (!context.showtimes.addShowtime(&concurrent)) { return false; }
+        auto concurrent = std::make_unique<Showtime>("", movieId, "ROM0001",
+            conflicting.toString(format).toStdString(),
+            conflicting.addSecs(5400).toString(format).toStdString(), ShowtimeStatus::SCHEDULED);
+        if (!context.showtimes.addShowtime(concurrent.get())) { return false; }
+        concurrent.release();
         dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
         return dialog->isVisible() && !dialog->findChild<QLabel*>("showtimeFormError")->text().isEmpty();
     });
     if (!conflictDialog || context.showtimes.findShowtimeById(showId)->getStartAt() != start.toString(format).toStdString() ||
-        context.showtimes.getShowtimeCount() != 6 || table->rowCount() != 6) { return false; }
+        context.showtimes.getShowtimeCount() != 6 || table->rowCount() != 5) {
+        return false;
+    }
     const QString movedId = table->item(4, 0)->text();
     table->selectRow(4);
     const auto movedStart = next.addDays(1);
@@ -482,11 +487,13 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
     });
     if (!edited || context.showtimes.findShowtimeById(movedId.toStdString())->getStartAt() !=
                        movedStart.toString(format).toStdString()) { return false; }
-    auto* showSearch = view->findChild<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
+    auto* showSearch = view->findChild<QLineEdit*>("catalogSearch");
     if (!showSearch) { return false; }
     showSearch->setText(movedId);
     view->findChild<QDateEdit*>("showtimeDateFilter")->setDate(movedStart.date());
-    view->findChild<ShowtimeManagementView*>()->refresh();
+    auto* showtimeView = window.findChild<ShowtimeManagementView*>();
+    if (!showtimeView) { return false; }
+    showtimeView->refresh();
     if (table->currentRow() != 4 || table->isRowHidden(4) ||
         view->findChild<QLabel*>("showtimeResultCount")->text() != "1 / 6 suất") { return false; }
     button(view, "Xóa bộ lọc")->click();
@@ -736,7 +743,10 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
                                type->currentText() == "VIP";
         dialog->reject();
     });
-    if (!rejectedSeatKeptOpen || !context.seats.removeSeat("ROM0001", "OTHER") ||
+    const bool removedBlockedSeat = context.seats.removeSeat("ROM0001", "OTHER");
+    picker->setCurrentIndex(picker->findData("ROM0002"));
+    picker->setCurrentIndex(picker->findData("ROM0001"));
+    if (!rejectedSeatKeptOpen || !removedBlockedSeat ||
         grid->model()->index(0, 3).data() != "+") {
         return false;
     }

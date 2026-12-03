@@ -253,7 +253,7 @@ Dùng quyền VIEW tương ứng cho màn hình danh mục; nút thêm/sửa/xó
 | G03: số vé SOLD theo phim | Đã tích hợp `getMovieSoldTicketCount()` vào ReportView với cùng kỳ `[from,to)`; test GUI 16/16 PASS, không tự đếm tại GUI |
 | Không có API quản trị quyền, xóa Staff/Member, đổi điểm | Không thêm chức năng giả |
 | ID lớn nhất đã xóa có thể được cấp lại | Không cache ID như danh tính vĩnh viễn qua thay đổi dữ liệu |
-| G05: lỗi giao dịch/ghi TXT giữa chừng | Exception bán/hủy và lỗi ghi giá/lưu gọi `blockSaving()`; MainWindow khóa trang ngay, khóa vẫn giữ sau logout/login. Context 20/20 PASS, PricingView 18/18, BookingView 23/23, CancellationView 30/30. Chưa mô phỏng rollback thất bại qua GUI hoặc kiểm thử closeEvent thật; ghi đa file chưa nguyên tử. Cần phối hợp Hoàng về View ghi Bước 06–11 |
+| G05: lỗi giao dịch/ghi TXT giữa chừng | Exception bán/hủy và lỗi ghi giá/lưu gọi `blockSaving()`; MainWindow khóa trang ngay, khóa vẫn giữ sau logout/login. Test tích hợp Bước 16 đã xác nhận `closeEvent` từ chối đóng khi RAM đáng ngờ, `saveAll()` bị chặn và TXT không đổi. Chưa mô phỏng rollback thất bại thực qua GUI hoặc mọi View ghi; lưu đa file chưa nguyên tử. G05 vẫn PARTIAL |
 
 Nếu gap cản trở chức năng bắt buộc, Codex báo API cần bổ sung, lý do, quyền và ảnh hưởng; chờ nhóm duyệt trước khi sửa Backend. Ghi gap và trạng thái vào KeHoachRefactorUI.md, không cần file riêng.
 

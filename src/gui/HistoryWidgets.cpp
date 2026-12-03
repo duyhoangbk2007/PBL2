@@ -69,7 +69,7 @@ QString summary(const SalesHistory::Invoice& invoice)
 void showStatus(QLabel* banner, const SalesHistory::Status& status, bool empty)
 {
     QString message = status.message;
-    if (empty && (status.state == SalesHistory::State::Available || status.state == SalesHistory::State::Preview)) {
+    if (empty && status.state == SalesHistory::State::Available) {
         message += "  Không có dữ liệu phù hợp.";
     }
     banner->setText(message);

@@ -31,7 +31,7 @@ Theo báo cáo nhóm, đã khôi phục 61 file B13. Bước 02 đã chốt theo
 | 13 | Lịch sử hóa đơn và báo cáo (13A/13B) | Kiệt | 13A REVIEW: G01 GUI 16/16 PASS; 13B REVIEW: G03 GUI 16/16 PASS; chưa build/chạy ứng dụng đầy đủ |
 | 14 | BookingAdapter, BookingView | Kiệt | REVIEW: test riêng 23/23 PASS; GUI đầy đủ chưa build |
 | 15 | TicketCancellationView | Kiệt | REVIEW: G02 GUI 30/30 PASS; chưa test rollback lỗi và ứng dụng đầy đủ |
-| 16 | Kiểm thử tích hợp | Hoàng và Kiệt | TODO |
+| 16 | Kiểm thử tích hợp | Hoàng và Kiệt | REVIEW: build sạch, CTest 13/13, Backend 528/528; còn nghiệm thu thủ công và G05 |
 
 Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệt phụ trách `ApplicationContext`, `MainWindow`, CMake, `main.cpp`, script và thành phần GUI dùng chung; Hoàng chỉ sửa View/test ở Bước 06–11. Hai người thống nhất trước khi đổi API hoặc file dùng chung, review trước khi merge. Checkout Bước 06 đã xác nhận nhánh làm việc `refactor/hoang-ui`; `refactor/kiet-ui` và commit nền chung cần đối chiếu khi tích hợp, chưa ghi là đã xác nhận trong checkout này.
 
@@ -163,15 +163,17 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 **Rà soát tiếp từ `644df92` (02/12/2026):** Đổi mã vé xóa preview, lý do và xác nhận hoàn; test thay đổi điều kiện giữa preview và hủy xác nhận Service từ chối và GUI không báo thành công. Lỗi ghi trong `saveAll()` khóa phiên, ngăn lần đóng kế tiếp ghi lại; lỗi ghi Pricing khóa form và chặn Context lưu. Test GUI riêng mới: Context **20/20**, Pricing **18/18**, Cancellation **30/30**; Invoice **16/16**, Report **16/16**, Booking **23/23**, Login **7/7**, Catalog **13/13**, tất cả exit 0. Chín target đã build mới đạt **CTest 9/9 PASS, exit 0**; hồi quy **11/11 Service 528 PASS, 0 FAIL**, mọi exit code 0. Build toàn bộ **FAIL, exit 1** ở `StaffManagementView.cpp:123` và test điều hướng cũ gọi `isAdmin()/isStaff()`; bốn executable tích hợp còn trên đĩa là bản cũ, nên lần `ctest` toàn bộ 13/13 exit 0 **không phải bằng chứng nghiệm thu hiện tại**. Chưa mô phỏng rollback thất bại thực qua View hoặc chạy closeEvent/desktop; G05 và các bước liên quan giữ REVIEW.
 
 ### 16 – Kiểm thử tích hợp
-- [ ] Tích hợp hai nhánh từ cùng nền vào `refactor/ui` sau review; xử lý xung đột theo phạm vi file, đối chiếu Permission/API và bảo đảm không ghi đè Backend hay View của nhau.
-- [ ] Hoàng cập nhật `StaffManagementView.cpp:123` theo API StaffService hiện có; nhóm sửa test điều hướng cũ dùng Permission-only và dữ liệu thật trong fixture, không xóa test DEMO chỉ để tạo PASS.
-- [ ] Build sạch, chạy script, kiểm tra Qt runtime và data directory; chạy toàn bộ test Backend hiện có và GUI, ghi PASS/FAIL/exit code thật.
+- [x] Tích hợp hai nhánh từ cùng nền vào `refactor/ui`; không ghi đè Backend G01–G03 hoặc sáu View Bước 06–11.
+- [x] StaffManagementView dùng `setStaffActive()`; test điều hướng dùng Permission-only và test lịch sử dùng fixture giao dịch thật, không còn DEMO/NotImplemented trong GUI.
+- [ ] Build sạch và chạy toàn bộ CTest/Backend đã đạt; còn kiểm tra script và Qt runtime trên desktop thật.
 - [ ] E2E: login → tạo danh mục/suất → bán nhiều vé → hóa đơn/báo cáo → hủy → bán lại → đóng/mở → đối chiếu dữ liệu và điểm.
 - [ ] Quyền mặc định/tùy chỉnh, dữ liệu rỗng, lỗi load/save giữa chừng, rollback lỗi nếu fixture hỗ trợ, chống gửi lặp; chỉ dùng fixture/thư mục tạm.
 - [ ] Xác minh RAM lưu khi thoát, Pricing ghi ngay, không save RAM nghi bất nhất; không hứa crash recovery hoặc ghi đa file nguyên tử.
 - [ ] Kiểm tra trực quan tất cả màn hình/dialog theo wireframe, resize, font tiếng Việt, cuộn, trạng thái lỗi; người dùng xác nhận trên máy thật nếu AI không có màn hình.
-- [ ] Dùng fixture tạm để kiểm tra đóng/mở lại, lỗi ghi giữa chừng, khóa sau logout/login, preview hủy hết hiệu lực và refresh giữa View; thiết kế fixture rollback hỏng trước khi nhận G05 DONE.
+- [ ] Fixture tạm đã kiểm tra đóng/mở lại, lỗi ghi, khóa sau logout/login, closeEvent, preview hủy và refresh hóa đơn/báo cáo; chưa mô phỏng rollback hỏng và kiểm tra mọi View ghi khi khóa.
 - [ ] Tổng hợp blocker và phần chưa test; không nghiệm thu toàn bộ nếu chức năng bắt buộc BLOCKED hoặc test liên quan FAIL.
+
+**Kết quả Bước 16 từ `9d030411` (02/12/2026, REVIEW):** Cấu hình và build toàn bộ target trong `build/qt-step16-20261202` thành công, exit 0. CTest từ executable mới **13 PASS, 0 FAIL, TOTAL 13, exit 0**. Hồi quy **11/11 Service: 528 PASS, 0 FAIL**, mọi exit code 0; tám bộ Repository/interface riêng đạt **676 PASS, 0 FAIL**, mọi exit code 0 (không cộng trùng Service). `gui_booking` cũ giả định giá chỉ giữ trong RAM và ô nhập không cho 0; fixture mới kiểm tra PricingService ghi ngay và lỗi ghi khóa lưu. `gui_restart` cũ thiếu TXT giao dịch nên closeEvent chờ thông báo lỗi; fixture đã đầy đủ. `gui_navigation` đã bỏ role API cũ, kiểm tra khóa lưu/điều hướng/logout-login/closeEvent. `gui_history` dùng hóa đơn/vé thật, kiểm tra hủy, quyền OWN, báo cáo, không ghi TXT trước save và đọc lại sau save. Test danh mục đã sửa con trỏ fixture Showtime có ownership sai và đồng bộ refresh khi Service bị gọi trực tiếp. Ảnh chụp Qt `offscreen` tạo được nhưng chữ tiếng Việt thành ô vuông vì môi trường Qt không tìm thấy thư mục font; không dùng ảnh này để nghiệm thu font/độ đẹp. Chưa kiểm tra desktop thật, script chạy, toàn bộ luồng E2E trong một phiên, tài khoản đang đăng nhập bị khóa từ View Staff, hoặc rollback thất bại thực qua GUI; **Bước 16 chưa DONE, G05 PARTIAL**.
 
 ## 4. API gap và rủi ro
 
@@ -181,8 +183,8 @@ Hoàng và Kiệt có thể triển khai song song các View độc lập. Kiệ
 | G02 | `previewCancellation()`/`CancellationSummary` với `TICKET_CANCEL` | Đã tích hợp trong TicketCancellationView; GUI 30/30 PASS, hủy trong RAM, đổi mã xóa xác nhận cũ và Service kiểm tra lại điều kiện, Backend 56/56 PASS. Chưa kiểm thử rollback lỗi qua View hoặc ứng dụng đầy đủ; Bước 15 REVIEW. |
 | G03 | `getMovieSoldTicketCount(movieId,from,to)` với `REPORT_VIEW` | Đã tích hợp trong ReportView; GUI 16/16 PASS, Backend 62/62 PASS, hồi quy 11 Service 528/528 PASS. Chưa kiểm thử tràn int, mọi dạng liên kết sai hoặc giao diện đầy đủ; 13B REVIEW. |
 | G04 | Thiếu API preflight khóa sơ đồ | LIMITATION: dùng kết quả SeatService |
-| G05 | Rollback lỗi, ghi TXT không nguyên tử | PARTIAL: exception bán/hủy và lỗi ghi giá/lưu khóa `saveAll()` và trang thao tác; khóa không tự xóa khi logout/login. Context 20/20, Pricing 18/18, Booking 23/23, Cancellation 30/30 PASS. Chưa mô phỏng rollback thất bại qua GUI hoặc kiểm thử closeEvent thật; ghi TXT đa file chưa nguyên tử. Cần phối hợp Hoàng với các View ghi Bước 06–11. |
-| G06 | CMake/test cũ, API GUI đã bỏ | OPEN: `StaffManagementView.cpp:123` của Hoàng gọi `deactivateStaff()` không có; test điều hướng cũ còn gọi `AuthService::isAdmin()/isStaff()` và dựa vào DEMO. `pbl2_gui`/hai target test tích hợp build FAIL. Cần cập nhật View Hoàng và test tích hợp ở Bước 16, không bỏ test để ép PASS. |
+| G05 | Rollback lỗi, ghi TXT không nguyên tử | PARTIAL: exception bán/hủy và lỗi ghi giá/lưu khóa `saveAll()` và trang thao tác; khóa giữ sau logout/login. Test tích hợp mới kiểm tra closeEvent từ chối đóng và TXT không đổi khi khóa. Chưa mô phỏng rollback thất bại qua GUI hoặc mọi View ghi; ghi TXT đa file chưa nguyên tử. |
+| G06 | CMake/test cũ, API GUI đã bỏ | Đã giải quyết lỗi build/API cũ và DEMO trong GUI; build sạch và CTest 13/13 PASS. Còn kiểm tra script/desktop thật trong Bước 16. |
 | G07 | Xóa Staff/Member, đổi điểm, quản trị quyền | OUT_OF_SCOPE |
 | G08 | `BookingSummary` chỉ có tiền thực trả từng vé, tổng tiền và tổng điểm; không có giá gốc/giảm/điểm theo từng vé cho preview | LIMITATION: bảng xem lại hiển thị `—` ở ba cột này; nếu bắt buộc, cần API preview có chi tiết vé và quyền TICKET_SELL + PRICING_VIEW, không tự tính trong GUI |
 

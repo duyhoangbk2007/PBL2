@@ -234,6 +234,8 @@ Mỗi Service đi theo thứ tự rà soát → thiết kế → CHỐT MARKDOWN
 
 ## 7. Tài liệu liên quan
 
+**Bước 16 tích hợp từ `9d030411` (02/12/2026, REVIEW):** Build sạch C++17/Qt6 và toàn bộ target thành công trong `build/qt-step16-20261202`, exit 0; CTest **13 PASS, 0 FAIL, TOTAL 13, exit 0** từ executable mới. Hồi quy **11 Service: 528 PASS, 0 FAIL**, mọi exit code 0. Tám bộ Repository/interface riêng **676 PASS, 0 FAIL**, không cộng vào 528. Đã chuyển test GUI B13 sang Permission-only và fixture giao dịch thật, kiểm tra giá ghi ngay, bán/hủy, hóa đơn/báo cáo, refresh, lưu/đọc lại, closeEvent từ chối lưu RAM đáng ngờ và khóa còn hiệu lực sau logout/login. Chưa nghiệm thu desktop/script, toàn bộ E2E, tài khoản đang dùng bị khóa từ View Staff hoặc rollback thất bại thực qua GUI; G05 PARTIAL, Bước 16 chưa DONE. Các kết quả build lỗi GUI phía trên là mốc lịch sử trước tích hợp.
+
 - `AGENTS.md`: Quy chuẩn chung của dự án.
 - `docs/architecture/dependency_inversion.md`: Thiết kế DIP.
 - `docs/architecture/PermissionDesign.md`: Thiết kế phân quyền.
