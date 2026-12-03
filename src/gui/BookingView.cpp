@@ -3,6 +3,7 @@
 #include "BookingAdapter.h"
 #include "CatalogView.h"
 #include "PricingManagementView.h"
+#include "SeatPalette.h"
 #include "../utils/DateTime.h"
 
 #include <QAbstractTableModel>
@@ -36,13 +37,15 @@ public:
         const QColor fill = index.data(Qt::BackgroundRole).value<QColor>();
         const bool chosen = index.data(Qt::UserRole).toBool();
         const bool couple = index.data(Qt::UserRole + 1).toBool();
-        const QRect tile = option.rect.adjusted(couple ? 2 : 7, 5, couple ? -2 : -7, -5);
+        const int inset = couple ? SeatPalette::CoupleInset : SeatPalette::RegularInset;
+        const QRect tile = option.rect.adjusted(inset, SeatPalette::VerticalInset,
+                                                -inset, -SeatPalette::VerticalInset);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setPen(Qt::NoPen);
         painter->setBrush(fill);
-        painter->drawRoundedRect(tile, 9, 9);
-        painter->setPen((chosen || fill == QColor("#EF4444")) ? Qt::white : QColor("#25344E"));
+        painter->drawRoundedRect(tile, SeatPalette::Radius, SeatPalette::Radius);
+        painter->setPen((chosen || fill == QColor(SeatPalette::Sold)) ? Qt::white : QColor(SeatPalette::Text));
         painter->drawText(tile, Qt::AlignCenter, index.data(Qt::DisplayRole).toString());
         painter->restore();
     }
@@ -62,12 +65,7 @@ public:
 
 QString typeName(SeatType type)
 {
-    switch (type) {
-        case SeatType::STANDARD: return QString::fromUtf8("Ghế thường");
-        case SeatType::VIP: return QString::fromUtf8("Ghế VIP");
-        case SeatType::COUPLE: return QString::fromUtf8("Ghế đôi");
-    }
-    return {};
+    return SeatPalette::name(type);
 }
 
 bool upcoming(const Showtime& show)
@@ -118,12 +116,20 @@ public:
     }
     int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : rows; }
     int columnCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : columns; }
+    QVariant headerData(int section, Qt::Orientation direction, int role) const override
+    {
+        if (role == Qt::DisplayRole) {
+            return direction == Qt::Vertical ? SeatPalette::rowName(section + 1) :
+                QString::number(section + 1);
+        }
+        return QAbstractTableModel::headerData(section, direction, role);
+    }
     QVariant data(const QModelIndex& index, int role) const override
     {
         auto it = cells.find({index.row(), index.column()});
         if (it == cells.end()) {
             if (role == Qt::DisplayRole) { return QString(); }
-            if (role == Qt::BackgroundRole) { return QColor("#F1F5F9"); }
+            if (role == Qt::BackgroundRole) { return QColor(SeatPalette::Empty); }
             if (role == Qt::ToolTipRole) { return QString::fromUtf8("Vị trí không có ghế"); }
             return {};
         }
@@ -152,7 +158,7 @@ public:
         if (role == Qt::BackgroundRole) {
             if (seat.availability ==
                 BookingAdapter::SeatStatus::Sold) {
-                return QColor("#EF4444");
+                return QColor(SeatPalette::Sold);
             }
 
             if (seat.availability ==
@@ -160,17 +166,8 @@ public:
                 return QColor("#f3d7a5");
             }
 
-            if (selected.contains(seat.id)) { return QColor("#16A34A"); }
-
-            if (seat.kind == SeatType::COUPLE) {
-                return QColor("#F3E8FF");
-            }
-
-            if (seat.kind == SeatType::VIP) {
-                return QColor("#FEF3C7");
-            }
-
-            return QColor("#DBEAFE");
+            if (selected.contains(seat.id)) { return QColor(SeatPalette::Selected); }
+            return SeatPalette::color(seat.kind);
         }
         return {};
     }
@@ -245,19 +242,22 @@ BookingView::BookingView(ApplicationContext& context)
     matrix->setShowGrid(false);
     matrix->setFrameShape(QFrame::NoFrame);
     matrix->setSelectionMode(QAbstractItemView::NoSelection);
-    matrix->horizontalHeader()->setDefaultSectionSize(88);
-    matrix->verticalHeader()->setDefaultSectionSize(62);
-    matrix->horizontalHeader()->hide();
-    matrix->verticalHeader()->hide();
+    matrix->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    matrix->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    matrix->horizontalHeader()->setDefaultSectionSize(SeatPalette::CellWidth);
+    matrix->verticalHeader()->setDefaultSectionSize(SeatPalette::CellHeight);
     connect(grid, &QAbstractItemModel::modelReset, matrix, [matrix] { matrix->updateGeometry(); });
     map->addWidget(matrix, 1, Qt::AlignCenter);
     auto* legend = new QHBoxLayout;
-    for (const auto& item : {std::pair<const char*, const char*>{"STANDARD", "Ghế thường"},
-                             {"VIP", "Ghế VIP"}, {"COUPLE", "Ghế đôi"},
-                             {"SELECTED", "Đang chọn"}, {"SOLD", "Đã bán"}, {"EMPTY", "Không có ghế"}}) {
-        auto* label = new QLabel(QString::fromUtf8(item.second));
-        label->setObjectName("bookingSeatLegend");
-        label->setProperty("kind", item.first);
+    for (const auto& item : {std::pair<const char*, const char*>{"Ghế thường", SeatPalette::Standard},
+                             {"Ghế VIP", SeatPalette::Vip}, {"Ghế đôi", SeatPalette::Couple},
+                             {"Đang chọn", SeatPalette::Selected}, {"Đã bán", SeatPalette::Sold},
+                             {"Không có ghế", SeatPalette::Empty}}) {
+        auto* label = new QLabel(QString::fromUtf8(item.first));
+        label->setObjectName("seatLegend");
+        const QColor shade(item.second);
+        label->setStyleSheet(SeatPalette::legendStyle(item.second,
+            shade == QColor(SeatPalette::Selected) || shade == QColor(SeatPalette::Sold)));
         legend->addWidget(label);
     }
     legend->addStretch();

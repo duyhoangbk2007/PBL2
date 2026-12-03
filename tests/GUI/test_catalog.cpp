@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QDateTimeEdit>
 #include <QDateEdit>
+#include <QHeaderView>
 #include <memory>
 #include <QLineEdit>
 #include <QLabel>
@@ -733,6 +734,20 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
         grid->model()->rowCount() != 3 || grid->model()->columnCount() != 5) {
         return false;
     }
+    const auto seatLegends = view->findChildren<QLabel*>("seatLegend");
+    if (grid->model()->index(0, 0).data(Qt::BackgroundRole).value<QColor>() != QColor("#FEF3C7") ||
+        grid->model()->index(2, 3).data(Qt::BackgroundRole).value<QColor>() != QColor("#F3E8FF") ||
+        grid->model()->index(0, 3).data(Qt::BackgroundRole).value<QColor>() != QColor("#F1F5F9") ||
+        grid->model()->index(0, 3).data() != "+" ||
+        grid->model()->headerData(0, Qt::Vertical) != "A" ||
+        grid->model()->headerData(0, Qt::Horizontal) != "1" ||
+        grid->horizontalHeader()->defaultSectionSize() != 88 ||
+        grid->verticalHeader()->defaultSectionSize() != 62 || seatLegends.size() != 4 ||
+        seatLegends[0]->text() != QString::fromUtf8("Ghế thường") ||
+        seatLegends[2]->text() != QString::fromUtf8("Ghế đôi") ||
+        seatLegends[3]->text() != QString::fromUtf8("Không có ghế (+)")) {
+        return false;
+    }
     bool showtimeWithoutTicketEditable = false;
     editSeat(grid, 0, 0, [&](QDialog* dialog) {
         auto* type = dialog->findChild<QComboBox*>();
@@ -744,6 +759,12 @@ bool testCatalog(MainWindow& window, ApplicationContext& context)
     QApplication::processEvents();
     if (grid->model()->rowCount() != 5 || grid->model()->columnCount() != 8 ||
         !grid->viewport()->rect().intersects(grid->visualRect(grid->model()->index(0, 7))) || !snapshot(window, "ghe")) {
+        return false;
+    }
+    if (grid->model()->index(0, 0).data(Qt::BackgroundRole).value<QColor>() != QColor("#DBEAFE") ||
+        grid->model()->index(1, 0).data(Qt::BackgroundRole).value<QColor>() != QColor("#FEF3C7") ||
+        grid->model()->index(4, 3).data(Qt::BackgroundRole).value<QColor>() != QColor("#F3E8FF") ||
+        grid->model()->index(0, 3).data(Qt::BackgroundRole).value<QColor>() != QColor("#F1F5F9")) {
         return false;
     }
     auto* roomInfo = view->findChild<QLabel*>("seatRoomInfo");

@@ -108,6 +108,8 @@ Trường Model: roomId, seatId, row, column, seatType. Khóa ghép roomId/seatI
 
 Sơ đồ bán vé dùng màu giao diện: STANDARD `#DBEAFE`, VIP `#FEF3C7`, COUPLE `#F3E8FF`, đang chọn `#16A34A` kèm dấu tick, đã bán `#EF4444`, vị trí không có ghế `#F1F5F9`. Màu chọn được khôi phục theo loại ghế khi bỏ chọn, Undo, xóa lựa chọn hoặc đổi suất; trạng thái bán vẫn lấy từ BookingService.
 
+Sơ đồ quản lý ghế dùng chung `SeatPalette.h` với sơ đồ bán vé cho màu loại ghế, ô trống, kích thước, khoảng cách, bo góc và nhãn hàng/cột. Ô trống của màn quản lý vẫn có dấu `+` để thêm ghế. Trạng thái đang chọn/đã bán theo suất chỉ thuộc màn bán vé; quản lý sơ đồ phòng không tự gán trạng thái bán cho Seat.
+
 ### 3.5 ShowtimeService – ShowtimeManagementView
 
 | API | Quyền | Trả về |

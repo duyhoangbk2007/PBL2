@@ -1,5 +1,6 @@
 #include "SeatMapView.h"
 #include "CatalogView.h"
+#include "SeatPalette.h"
 #include "../business/RoomService.h"
 #include "../business/SeatService.h"
 #include <QAbstractTableModel>
@@ -24,17 +25,6 @@
 #include <exception>
 
 namespace {
-QString rowName(int row)
-{
-    QString name;
-    while (row > 0) {
-        --row;
-        name.prepend(QChar('A' + row % 26));
-        row /= 26;
-    }
-    return name;
-}
-
 struct Cell {
     QString id;
     SeatType type = SeatType::STANDARD;
@@ -50,24 +40,21 @@ public:
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
     {
         const int type = index.data(Qt::UserRole).toInt();
-        const QColor fills[] = {Qt::white, QColor("#e6eaf1"), QColor("#eceaff"), QColor("#fcecf4")};
-        const QColor borders[] = {QColor("#cbd4e0"), QColor("#cbd4e0"), QColor("#c9c5fa"), QColor("#e9c5d7")};
-        const int color = type + 1;
-        QRect box = option.rect.adjusted(type == 2 ? 2 : 7, 4, type == 2 ? -2 : -7, -4);
+        const int inset = type == static_cast<int>(SeatType::COUPLE) ?
+            SeatPalette::CoupleInset : SeatPalette::RegularInset;
+        const QRect box = option.rect.adjusted(inset, SeatPalette::VerticalInset,
+                                               -inset, -SeatPalette::VerticalInset);
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
-        QPen pen(borders[color]);
-        if (type < 0) {
-            pen.setStyle(Qt::DashLine);
-        }
+        QPen pen(Qt::NoPen);
         if (option.state & QStyle::State_Selected) {
             pen.setColor(QColor("#455fe1"));
             pen.setWidth(2);
         }
         painter->setPen(pen);
-        painter->setBrush(fills[color]);
-        painter->drawRoundedRect(box, 8, 8);
-        painter->setPen(QColor("#43516f"));
+        painter->setBrush(index.data(Qt::BackgroundRole).value<QColor>());
+        painter->drawRoundedRect(box, SeatPalette::Radius, SeatPalette::Radius);
+        painter->setPen(QColor(SeatPalette::Text));
         painter->drawText(box, Qt::AlignCenter, painter->fontMetrics().elidedText(
             index.data().toString(), Qt::ElideRight, box.width() - 4));
         painter->restore();
@@ -95,7 +82,10 @@ public:
     QVariant headerData(int section, Qt::Orientation direction, int role) const override
     {
         if (role == Qt::DisplayRole && direction == Qt::Vertical) {
-            return rowName(section + 1);
+            return SeatPalette::rowName(section + 1);
+        }
+        if (role == Qt::DisplayRole && direction == Qt::Horizontal) {
+            return QString::number(section + 1);
         }
         return QAbstractTableModel::headerData(section, direction, role);
     }
@@ -109,8 +99,12 @@ public:
         if (role == Qt::DisplayRole) {
             return empty ? QString("+") : pos->second.id;
         }
+        if (role == Qt::BackgroundRole) {
+            return empty ? QColor(SeatPalette::Empty) : SeatPalette::color(pos->second.type);
+        }
         if (role == Qt::ToolTipRole || role == Qt::AccessibleTextRole) {
-            return empty ? QString("Ô trống") : pos->second.id + " · " + types.at(static_cast<int>(pos->second.type));
+            return empty ? QString::fromUtf8("Vị trí không có ghế · Nhấn + để thêm") :
+                pos->second.id + " · " + SeatPalette::name(pos->second.type);
         }
         return {};
     }
@@ -150,22 +144,25 @@ SeatMapView::SeatMapView(RoomService& rooms, SeatService& seats, AuthService& au
     matrix->setSelectionMode(QAbstractItemView::SingleSelection);
     matrix->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     matrix->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-    matrix->horizontalHeader()->setDefaultSectionSize(74);
-    matrix->verticalHeader()->setDefaultSectionSize(55);
+    matrix->horizontalHeader()->setDefaultSectionSize(SeatPalette::CellWidth);
+    matrix->verticalHeader()->setDefaultSectionSize(SeatPalette::CellHeight);
     auto* centered = new QHBoxLayout;
     centered->addStretch();
     centered->addWidget(matrix, 100);
     centered->addStretch();
     body->addLayout(centered, 1);
     connect(grid, &QAbstractItemModel::modelReset, matrix, [matrix, this] {
-        const qint64 desired = 74LL * grid->columns + matrix->verticalHeader()->sizeHint().width() + 24;
+        const qint64 desired = static_cast<qint64>(SeatPalette::CellWidth) * grid->columns +
+            matrix->verticalHeader()->sizeHint().width() + 24;
         matrix->setMaximumWidth(static_cast<int>(qMin<qint64>(desired, QWIDGETSIZE_MAX)));
     });
     auto* legend = new QHBoxLayout;
-    for (const auto& type : QStringList{"STANDARD", "VIP", "COUPLE", "Ô trống (+)"}) {
-        auto* tag = new QLabel(type);
-        tag->setObjectName("legend");
-        tag->setProperty("kind", type);
+    for (const auto& item : {std::pair<const char*, const char*>{"Ghế thường", SeatPalette::Standard},
+                             {"Ghế VIP", SeatPalette::Vip}, {"Ghế đôi", SeatPalette::Couple},
+                             {"Không có ghế (+)", SeatPalette::Empty}}) {
+        auto* tag = new QLabel(QString::fromUtf8(item.first));
+        tag->setObjectName("seatLegend");
+        tag->setStyleSheet(SeatPalette::legendStyle(item.second));
         legend->addWidget(tag);
     }
     legend->addStretch();
@@ -263,7 +260,7 @@ void SeatMapView::openCell(int row, int column)
                         "Bạn chỉ được xem ô trống.");
         return;
     }
-    const QString id = empty ? rowName(row) + QString("%1").arg(column, 2, 10, QChar('0')) : pos->second.id;
+    const QString id = empty ? SeatPalette::rowName(row) + QString("%1").arg(column, 2, 10, QChar('0')) : pos->second.id;
     const auto seatId = id.toStdString();
     const auto* existing = seats.findSeatById(key, seatId);
     if ((!empty && !existing) || (empty && existing)) {

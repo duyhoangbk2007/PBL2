@@ -6,6 +6,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -113,6 +114,16 @@ int main(int argc, char* argv[])
           color(4, 3) == QColor("#F3E8FF") &&
           color(0, 1) == QColor("#EF4444") && color(0, 3) == QColor("#F1F5F9"),
           "Seat map colors distinguish standard, couple, sold and empty positions");
+    const auto bookingLegend = view.findChildren<QLabel*>("seatLegend");
+    check(grid->model()->headerData(0, Qt::Vertical) == "A" &&
+          grid->model()->headerData(0, Qt::Horizontal) == "1" &&
+          !grid->verticalHeader()->isHidden() && !grid->horizontalHeader()->isHidden() &&
+          grid->horizontalHeader()->defaultSectionSize() == 88 &&
+          grid->verticalHeader()->defaultSectionSize() == 62 && bookingLegend.size() == 6 &&
+          bookingLegend[0]->text() == QString::fromUtf8("Ghế thường") &&
+          bookingLegend[2]->text() == QString::fromUtf8("Ghế đôi") &&
+          bookingLegend[0]->styleSheet().contains("#DBEAFE"),
+          "Booking map shows shared row, column, size and Vietnamese legend");
     cell(0, 1);
     check(types->rowCount() == 0, "Already sold seat cannot be selected");
     cell(0, 3);

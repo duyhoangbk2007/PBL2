@@ -61,10 +61,7 @@ QPushButton#signIn:hover { background: #364ebf; }
 QPushButton#signIn:disabled { background: #e4e8f2; color: #62708a; border-color: #d8deec; }
 QLabel#loginError { color: #a33040; }
 QLabel#cinemaScreen { background: #edf0fa; color: #627293; border-top: 3px solid #b6c2dc; border-radius: 8px; padding: 6px; margin: 4px 36px 14px; }
-QLabel#legend { background: #e6eaf1; color: #43516f; border: 1px solid #cbd4e0; border-radius: 6px; padding: 5px 9px; }
-QLabel#legend[kind="VIP"] { background: #eceaff; color: #5547a7; }
-QLabel#legend[kind="COUPLE"] { background: #fcecf4; color: #934a73; }
-QLabel#legend[kind="Ô trống (+)"] { background: white; border-style: dashed; }
+QLabel#seatLegend { border: 1px solid #CBD5E1; border-radius: 7px; padding: 5px 8px; font-size: 12px; }
 QLabel#demoNotice { background: #fff4e5; color: #805115; border: 1px solid #eed9b7; border-radius: 9px; padding: 9px 12px; }
 QLabel#priceValue { color: #455fe1; font-size: 21px; font-weight: bold; }
 QLabel#priceRules { background: #fff; border: 1px solid #e1e6ee; border-radius: 14px; padding: 18px; }
@@ -91,17 +88,10 @@ QDialogButtonBox QPushButton:default:hover { background: #364ebf; }
 QLineEdit, QComboBox, QAbstractSpinBox, QTextEdit, QPlainTextEdit, QDateEdit { selection-background-color: #dfe5ff; }
 QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus, QDateEdit:focus { border: 1px solid #667ce0; }
 QToolTip { background: #172543; color: white; border: 1px solid #35486f; padding: 5px 8px; }
-/* Booking tiles are painted by BookingSeatDelegate; generic table item colors must not cover them. */
-QTableView#bookingGrid { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; }
-QTableView#bookingGrid::item { padding: 0; border: 0; background: transparent; }
-QTableView#bookingGrid::item:selected { background: transparent; }
-QLabel#bookingSeatLegend { border-radius: 7px; padding: 5px 8px; font-size: 12px; }
-QLabel#bookingSeatLegend[kind="STANDARD"] { background: #DBEAFE; }
-QLabel#bookingSeatLegend[kind="VIP"] { background: #FEF3C7; }
-QLabel#bookingSeatLegend[kind="COUPLE"] { background: #F3E8FF; }
-QLabel#bookingSeatLegend[kind="SELECTED"] { background: #16A34A; color: white; }
-QLabel#bookingSeatLegend[kind="SOLD"] { background: #EF4444; color: white; }
-QLabel#bookingSeatLegend[kind="EMPTY"] { background: #F1F5F9; }
+/* Seat colors are supplied by SeatPalette and the delegates, not generic item selection rules. */
+QTableView#bookingGrid, QTableView#seatMatrix { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; }
+QTableView#bookingGrid::item, QTableView#seatMatrix::item { padding: 0; border: 0; background: transparent; }
+QTableView#bookingGrid::item:selected, QTableView#seatMatrix::item:selected { background: transparent; }
 QLabel#bookingSelectedSeats { color: #334155; font-weight: bold; padding: 7px 2px; }
 QScrollBar:vertical { background: #f4f6fa; width: 9px; margin: 0; }
 QScrollBar::handle:vertical { background: #c6cfe0; min-height: 28px; border-radius: 4px; }
