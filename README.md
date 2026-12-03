@@ -2,54 +2,48 @@
 
 ## 1. Giới thiệu
 
-PBL2 là đồ án xây dựng **hệ thống quản lý bán vé rạp chiếu phim**, được phát triển bằng **C++17 và Qt Widgets**.
+PBL2 là đồ án xây dựng **hệ thống quản lý bán vé rạp chiếu phim**, được phát triển bằng **C++17 và Qt6 Widgets**.
 
-Ứng dụng hoạt động trên máy tính, mô phỏng quy trình quản lý và bán vé trực tiếp tại quầy của một rạp chiếu phim.
+Ứng dụng hoạt động trên máy tính, hỗ trợ quản lý các hoạt động của rạp chiếu phim và thực hiện nghiệp vụ bán vé trực tiếp tại quầy.
 
 Hệ thống có hai vai trò người dùng:
 
-- **Admin:** Quản lý các hoạt động của rạp chiếu phim.
-- **Staff:** Thực hiện các nghiệp vụ bán vé và phục vụ khách hàng.
+- **ADMIN:** Quản lý các hoạt động của rạp chiếu phim.
+- **STAFF:** Thực hiện nghiệp vụ bán vé và phục vụ khách hàng.
 
-Khách hàng không cần tạo tài khoản đăng nhập. Nhân viên sẽ trực tiếp thao tác trên hệ thống thay cho khách hàng.
+Khách hàng không cần tài khoản đăng nhập. Nhân viên trực tiếp thao tác trên hệ thống thay cho khách hàng.
 
-Dữ liệu được lưu trữ bằng các file văn bản `.txt` với mã hóa UTF-8, không sử dụng hệ quản trị cơ sở dữ liệu.
-
-Ứng dụng được thiết kế để một phiên làm việc thao tác trên một bộ dữ liệu tại một thời điểm.
+Dữ liệu được lưu trữ bằng các file TXT với mã hóa UTF-8, không sử dụng hệ quản trị cơ sở dữ liệu.
 
 ## 2. Chức năng chính
 
 ### 2.1. Đăng nhập và phân quyền
 
-- Đăng nhập bằng tài khoản nhân viên hoặc quản trị viên.
-- Xác thực thông tin tài khoản từ dữ liệu hệ thống.
-- Phân quyền dựa trên các mã Permission.
-- Mỗi chức năng chỉ được thực hiện khi tài khoản có Permission tương ứng.
-- Việc kiểm tra quyền được thực hiện tại tầng Business Service, không chỉ tại giao diện.
+- Đăng nhập, đăng xuất.
+- Xác thực thông tin và trạng thái tài khoản.
+- Phân quyền theo các mã Permission.
+- Kiểm tra quyền thực hiện chức năng tại tầng Business.
 
 ### 2.2. Quản lý phim
 
-- Thêm phim mới.
-- Cập nhật thông tin phim.
-- Tìm kiếm phim theo tên.
+- Thêm, cập nhật và xóa phim.
+- Tìm kiếm và tra cứu phim.
 - Xem danh sách phim đang chiếu và sắp chiếu.
 - Kích hoạt hoặc ngừng hoạt động phim.
-- Xóa phim khi đáp ứng các điều kiện nghiệp vụ.
 
 ### 2.3. Quản lý phòng chiếu và ghế
 
-- Thêm, sửa, xóa và tra cứu phòng chiếu.
+- Thêm, cập nhật, xóa và tra cứu phòng chiếu.
+- Kích hoạt hoặc ngừng hoạt động phòng chiếu.
 - Quản lý sơ đồ ghế của từng phòng.
+- Thêm, cập nhật loại ghế và xóa ghế.
 - Hỗ trợ ba loại ghế: STANDARD, VIP và COUPLE.
-- Kiểm tra vị trí ghế hợp lệ và tránh trùng ghế.
-- Bảo đảm các ràng buộc dữ liệu khi thay đổi phòng hoặc ghế.
 
 ### 2.4. Quản lý suất chiếu
 
-- Tạo suất chiếu cho phim và phòng chiếu.
-- Cập nhật thông tin suất chiếu.
-- Xem và tìm kiếm lịch chiếu.
-- Kiểm tra thời gian chiếu và lịch sử dụng phòng.
+- Thêm và cập nhật suất chiếu.
+- Tra cứu lịch chiếu.
+- Kiểm tra thời gian chiếu và trùng lịch sử dụng phòng.
 - Hủy hoặc xóa suất chiếu khi đáp ứng điều kiện nghiệp vụ.
 
 ### 2.5. Quản lý nhân viên
@@ -57,198 +51,189 @@ Dữ liệu được lưu trữ bằng các file văn bản `.txt` với mã hó
 - Thêm tài khoản nhân viên.
 - Cập nhật thông tin nhân viên.
 - Tìm kiếm và tra cứu nhân viên.
-- Kích hoạt hoặc vô hiệu hóa tài khoản.
-- Quản lý quyền truy cập theo Permission.
+- Kích hoạt hoặc vô hiệu hóa tài khoản nhân viên.
 
 ### 2.6. Quản lý thành viên
 
 - Đăng ký thành viên.
-- Cập nhật thông tin liên hệ.
+- Cập nhật thông tin thành viên.
 - Tìm kiếm và tra cứu thành viên.
-- Quản lý điểm tích lũy.
-- Sử dụng thông tin thành viên khi bán vé và áp dụng ưu đãi.
+- Theo dõi điểm tích lũy.
 
-### 2.7. Bán vé
+### 2.7. Quản lý giá vé và ưu đãi
+
+- Xem bảng giá vé.
+- Cập nhật giá vé theo loại ghế.
+- Cập nhật tỷ lệ giảm giá dành cho sinh viên và thành viên.
+- Tính giá vé, số tiền giảm giá và điểm tích lũy.
+
+### 2.8. Bán vé
 
 Quy trình bán vé tại quầy:
 
 1. Chọn phim và suất chiếu.
-2. Hiển thị danh sách ghế của phòng chiếu.
-3. Kiểm tra trạng thái ghế theo suất chiếu.
-4. Chọn ghế và loại vé.
-5. Gắn thông tin thành viên nếu có.
-6. Tính giá vé và áp dụng ưu đãi phù hợp.
-7. Kiểm tra thông tin giao dịch và xác nhận thanh toán.
-8. Tạo vé, hóa đơn và cập nhật điểm thành viên nếu có.
-9. Lưu dữ liệu và thông báo kết quả giao dịch.
+2. Chọn ghế và loại vé.
+3. Nhập thông tin thành viên nếu có.
+4. Tính giá vé và áp dụng ưu đãi.
+5. Xác nhận điều kiện độ tuổi và thanh toán.
+6. Tạo hóa đơn và các vé tương ứng.
+7. Cập nhật điểm tích lũy nếu có thành viên.
 
-Hệ thống phải bảo đảm không bán trùng một ghế trong cùng suất chiếu.
+### 2.9. Quản lý vé và hóa đơn
 
-### 2.8. Quản lý vé và hóa đơn
-
-- Tra cứu thông tin vé và hóa đơn.
+- Tra cứu hóa đơn và các vé thuộc hóa đơn.
 - Xem lịch sử giao dịch.
-- Quản lý trạng thái vé.
-- Hủy vé theo Permission và các điều kiện nghiệp vụ.
-- Xử lý hoàn tiền và điều chỉnh điểm tích lũy khi hủy vé.
-- Giữ lại lịch sử giao dịch để phục vụ tra cứu và thống kê.
+- Xem trạng thái vé và hóa đơn.
+- Hủy vé theo điều kiện nghiệp vụ.
+- Ghi nhận tiền hoàn và điều chỉnh điểm tích lũy khi hủy vé.
 
-### 2.9. Thống kê và báo cáo
+### 2.10. Thống kê và báo cáo
 
-- Thống kê số lượng vé bán và vé hủy.
 - Thống kê tổng tiền bán vé.
-- Thống kê tiền hoàn và doanh thu thuần.
-- Thống kê theo khoảng thời gian.
-- Tổng hợp kết quả bán vé theo phim, suất chiếu hoặc nhân viên khi được hỗ trợ.
+- Thống kê tổng tiền hoàn.
+- Thống kê doanh thu thực tế.
+- Thống kê số lượng vé bán và vé hủy.
+- Thống kê doanh thu và số lượng vé bán theo phim.
+- Xếp hạng phim theo doanh thu.
+
+Các chức năng thống kê được thực hiện theo khoảng thời gian.
 
 ## 3. Quy tắc nghiệp vụ cơ bản
 
-Một số quy tắc quan trọng của hệ thống:
-
-- Một hóa đơn có thể chứa nhiều vé nhưng các vé phải thuộc cùng một suất chiếu.
+- Một hóa đơn có thể chứa nhiều vé thuộc cùng một suất chiếu.
 - Mỗi vé tương ứng với một ghế trong một suất chiếu.
 - Ghế đôi được quản lý như một vị trí ghế logic và bán bằng một vé dành cho hai người.
-- Trạng thái ghế đã bán phụ thuộc vào suất chiếu, không lưu cố định trong sơ đồ phòng.
-- Loại vé và loại ghế là hai thông tin độc lập.
-- Các ưu đãi không cộng dồn; áp dụng mức giảm cao nhất đủ điều kiện.
-- Không được bán vé cho suất chiếu đã bắt đầu.
-- Hủy vé đã bán không đồng nghĩa với xóa bản ghi vé khỏi hệ thống.
-- Các thao tác phải kiểm tra Permission và điều kiện nghiệp vụ tương ứng.
+- Trạng thái ghế đã bán được xác định theo từng suất chiếu.
+- Không bán trùng ghế trong cùng một suất chiếu.
+- Không bán vé cho suất chiếu đã bắt đầu hoặc đã bị hủy.
+- Hệ thống hỗ trợ hai loại vé: REGULAR và STUDENT.
+- Các ưu đãi không cộng dồn, áp dụng mức giảm cao nhất đủ điều kiện.
+- Thành viên được cộng một điểm cho mỗi 10.000 đồng thực trả, tính riêng trên từng vé và làm tròn xuống.
+- Khi hủy vé, hệ thống giữ lại bản ghi vé và điều chỉnh điểm tích lũy tương ứng nếu có.
+- Các thao tác thêm, sửa, xóa phải tuân thủ các ràng buộc nghiệp vụ và liên kết dữ liệu.
+- Các chức năng được thực hiện theo Permission của người dùng.
 
-Quy tắc đầy đủ được mô tả trong `docs/overview/business_rules.md`.
+Chi tiết được mô tả trong `docs/overview/business_rules.md`.
 
 ## 4. Kiến trúc hệ thống
 
-Dự án được tổ chức theo các tầng nhằm phân chia rõ trách nhiệm và giúp mã nguồn dễ bảo trì.
-
 ### 4.1. Các thành phần chính
 
-**Models (`src/models/`)**
-
-Chứa các lớp biểu diễn thực thể như User, Movie, Room, Seat, Showtime, Member, Ticket và Invoice.
-
-**Data Structures (`src/data_structures/`)**
-
-Chứa các cấu trúc dữ liệu tự cài đặt phục vụ quản lý dữ liệu.
-
-**Data Access (`src/data_access/`)**
-
-Chịu trách nhiệm quản lý, truy xuất, thêm, sửa, xóa, đọc và ghi dữ liệu.
-
-**Business (`src/business/`)**
-
-Chứa các Service xử lý nghiệp vụ, kiểm tra Permission và điều phối các thao tác với Repository.
-
-**Utils (`src/utils/`)**
-
-Chứa các tiện ích dùng chung như kiểm tra dữ liệu, xử lý ngày giờ, sinh ID và thao tác file.
-
-**GUI (`src/gui/`)**
-
-Giao diện được xây dựng bằng Qt Widgets, tiếp nhận thao tác người dùng và gọi các Business Service.
-
-**Tests (`tests/`)**
-
-Chứa các chương trình kiểm thử chức năng, nghiệp vụ và các thành phần của hệ thống.
+| Thành phần | Thư mục | Trách nhiệm |
+|---|---|---|
+| Models | `src/models/` | Biểu diễn dữ liệu và liên kết giữa các đối tượng |
+| Data Structures | `src/data_structures/` | Cài đặt cấu trúc dữ liệu dùng trong dự án |
+| Data Access | `src/data_access/` | Quản lý, kiểm tra, truy xuất, đọc và ghi dữ liệu |
+| Business | `src/business/` | Kiểm tra quyền và xử lý nghiệp vụ |
+| Utils | `src/utils/` | Kiểm tra dữ liệu, xử lý ngày giờ, sinh ID và thao tác file |
+| GUI | `src/gui/` | Hiển thị giao diện và gọi các Service |
+| Tests | `tests/` | Kiểm thử các thành phần của hệ thống |
 
 ### 4.2. Nguyên tắc thiết kế
 
-Dự án áp dụng ba nguyên tắc chính:
-
 **Dependency Inversion Principle (DIP)**
 
-- Sử dụng một interface chung `IRepository<T>`.
-- Các Concrete Repository triển khai interface này.
-- Service phụ thuộc vào `IRepository<T>` thay vì phụ thuộc trực tiếp vào Concrete Repository.
-- Lớp `Repository<T>` tiếp tục hỗ trợ quản lý và lưu trữ dữ liệu.
+- Sử dụng interface chung `IRepository<T>` cho các Repository quản lý thực thể.
+- Các Service tương ứng sử dụng `IRepository<T>` thay vì phụ thuộc trực tiếp vào Concrete Repository.
+- Concrete Repository sử dụng `Repository<T>` để thực hiện các thao tác quản lý dữ liệu dùng chung.
+- `PricingService` sử dụng trực tiếp `PricingRepository` do đặc điểm lưu trữ cấu hình giá.
 
-**Phân quyền bằng Permission (RBAC)**
+**Phân quyền bằng Permission**
 
-- Hệ thống quản lý quyền truy cập bằng các mã Permission.
-- Service sử dụng `AuthService` để kiểm tra Permission.
-- Không sử dụng vai trò Admin/Staff được viết cứng trong các Service để quyết định quyền thực hiện nghiệp vụ.
+- Quyền của từng vai trò được cấu hình trong `role_permissions.txt`.
+- Các Service sử dụng `AuthService` để kiểm tra Permission trước khi thực hiện nghiệp vụ.
 
-**Phân chia trách nhiệm Service và Repository**
+**Phân chia trách nhiệm**
 
-- Service kiểm tra Permission, xử lý điều kiện nghiệp vụ và điều phối.
-- Repository thực hiện thao tác dữ liệu và bảo đảm tính toàn vẹn dữ liệu.
-- GUI không trực tiếp xử lý nghiệp vụ hoặc đọc/ghi file dữ liệu.
-
-Các nguyên tắc này là kiến trúc mục tiêu của đợt refactor và được triển khai theo từng module.
+- Repository quản lý dữ liệu và kiểm tra tính toàn vẹn dữ liệu.
+- Service xử lý nghiệp vụ và điều phối các thao tác với Repository.
+- Các màn hình GUI tiếp nhận thao tác người dùng và gọi Service.
+- `ApplicationContext` khởi tạo, kết nối các Repository và Service, đồng thời điều phối quá trình nạp và lưu dữ liệu.
 
 ## 5. Cấu trúc dữ liệu
 
-Dự án sử dụng ba cấu trúc dữ liệu chính:
-
-| Cấu trúc dữ liệu | Nguồn | Mục đích |
+| Cấu trúc dữ liệu | Nguồn | Mục đích sử dụng |
 |---|---|---|
-| `DoublyLinkedList<T>` | Nhóm tự cài đặt | Quản lý danh sách đối tượng, đặc biệt trong `Repository<T>` |
-| `std::vector<T>` | Thư viện chuẩn C++ | Lưu trữ và xử lý danh sách dữ liệu |
-| `std::unordered_map<K, V>` | Thư viện chuẩn C++ | Lưu trữ dữ liệu theo cặp khóa–giá trị và hỗ trợ tra cứu nhanh |
+| `DoublyLinkedList<T>` | Nhóm tự cài đặt | Quản lý danh sách đối tượng và các liên kết giữa thực thể |
+| `std::vector<T>` | Thư viện chuẩn C++ | Lưu trữ danh sách dữ liệu và kết quả truy xuất |
+| `std::unordered_map<K, V>` | Thư viện chuẩn C++ | Quản lý và tra cứu dữ liệu theo khóa |
 
-Trong đó:
-
-- **Doubly Linked List:** Danh sách liên kết đôi, mỗi nút có liên kết đến nút trước và nút sau. Đây là cấu trúc dữ liệu do nhóm tự xây dựng.
-- **Vector:** Mảng động, có thể thay đổi kích thước và truy cập phần tử theo chỉ số.
-- **Unordered Map:** Cấu trúc bảng băm, giúp tìm kiếm dữ liệu theo khóa hiệu quả trong trường hợp thông thường.
-
-Việc lựa chọn cấu trúc dữ liệu phụ thuộc vào mục đích sử dụng của từng thành phần.
+Trong đó, `DoublyLinkedList<T>` là cấu trúc dữ liệu do nhóm tự xây dựng, được sử dụng trong `Repository<T>` và các lớp Models có liên kết danh sách với những đối tượng khác.
 
 ## 6. Lưu trữ dữ liệu
 
-Hệ thống sử dụng các file `.txt` để lưu trữ dữ liệu.
+### 6.1. Các file dữ liệu
 
-Mỗi dòng biểu diễn một bản ghi, các trường được phân tách bằng ký tự `|`.
+| File | Nội dung |
+|---|---|
+| `users.txt` | Tài khoản |
+| `role_permissions.txt` | Cấu hình phân quyền |
+| `movies.txt` | Phim |
+| `rooms.txt` | Phòng chiếu |
+| `seats.txt` | Ghế |
+| `showtimes.txt` | Suất chiếu |
+| `members.txt` | Thành viên |
+| `pricing.txt` | Cấu hình giá vé và ưu đãi |
+| `invoices.txt` | Hóa đơn |
+| `tickets.txt` | Vé |
 
-Ví dụ:
+Dữ liệu được lưu dưới dạng văn bản, các trường trong bản ghi được phân tách bằng ký tự `|`.
 
-```text
-MOV0001|Ten phim|Hanh dong|120|13|2026-01-01|2026-12-31|1
-```
+Chi tiết được mô tả trong `docs/overview/data_format.md`.
 
-Các thao tác đọc, ghi và chuyển đổi dữ liệu được thực hiện tại tầng Data Access và các tiện ích liên quan.
+### 6.2. Cơ chế nạp và lưu dữ liệu
 
-Hệ thống phải bảo đảm:
+- Dữ liệu được nạp từ file TXT vào RAM khi khởi động ứng dụng.
+- Các Repository kiểm tra dữ liệu và thiết lập liên kết giữa các đối tượng khi nạp.
+- Các thao tác quản lý và xử lý giao dịch được thực hiện trên dữ liệu trong RAM.
+- `ApplicationContext::saveAll()` điều phối việc ghi dữ liệu xuống các file TXT.
+- Cấu hình giá được ghi vào `pricing.txt` ngay khi cập nhật thành công.
+- `role_permissions.txt` không thuộc quá trình lưu dữ liệu của `saveAll()`.
 
-- Kiểm tra dữ liệu trước khi thêm hoặc cập nhật.
-- Không tạo ID trùng.
-- Duy trì tính nhất quán giữa các đối tượng có liên kết.
-- Xử lý lỗi khi đọc hoặc ghi file.
-- Không làm mất dữ liệu hoặc tạo liên kết không hợp lệ khi thao tác thất bại.
+### 6.3. Cơ chế ghi file
 
-Chi tiết định dạng được mô tả trong `docs/overview/data_format.md`.
+Hàm `FileIO::writeLines()` thực hiện ghi dữ liệu vào file tạm `.tmp`, kiểm tra kết quả ghi và thay thế file gốc nếu thành công.
+
+Nếu xảy ra lỗi, hàm trả về `false` và thực hiện dọn file tạm nếu có thể.
+
+### 6.4. Giới hạn lưu trữ
+
+- Hệ thống được thiết kế cho một phiên làm việc trên một bộ dữ liệu tại một thời điểm.
+- Các file TXT được lưu lần lượt. Nếu quá trình lưu thất bại giữa chừng, dữ liệu giữa các file có thể không đồng nhất.
+- Chưa có cơ chế sao lưu và phục hồi đồng thời toàn bộ file dữ liệu.
 
 ## 7. Quy trình phát triển
 
-Nhóm áp dụng quy trình **Markdown-first** để thống nhất giữa thiết kế, mã nguồn và tài liệu.
+### 7.1. Backend
 
-1. Đọc yêu cầu, code và tài liệu liên quan.
-2. Thiết kế API, thuộc tính, constructor và các hàm.
-3. Viết đầy đủ mã nguồn dự kiến trong file Markdown.
-4. Viết tổng quan, luồng hoạt động và giải thích chi tiết từng đoạn code.
-5. Review, chỉnh sửa và chốt Markdown.
-6. Triển khai `.h` và `.cpp` đúng 100% theo mã nguồn đã chốt trong Markdown.
-7. Biên dịch, kiểm thử và xử lý lỗi.
-8. Đối chiếu code với Markdown, cập nhật kết quả và hoàn thành công việc.
+- Phân tích yêu cầu và thiết kế.
+- Viết và thống nhất tài liệu Markdown trước khi triển khai.
+- Triển khai mã nguồn theo thiết kế.
+- Biên dịch, kiểm thử và cập nhật tài liệu.
 
-Nếu phát hiện lỗi trong quá trình triển khai, nhóm cập nhật và chốt lại Markdown trước khi sửa code tương ứng.
+### 7.2. GUI
 
-Quy chuẩn chi tiết được mô tả trong `AGENTS.md`.
+- Xây dựng và cải tiến giao diện bằng Qt Widgets.
+- Kết nối giao diện với các Service theo Business – UI Contract.
+- Kiểm thử giao diện và tích hợp với Backend.
+
+Quy chuẩn phát triển được mô tả trong `AGENTS.md`.
 
 ## 8. Công nghệ sử dụng
 
-- **Ngôn ngữ:** C++17.
-- **Giao diện:** Qt Widgets.
+- **Ngôn ngữ lập trình:** C++17.
+- **Giao diện:** Qt6 Widgets.
+- **Định dạng giao diện:** Qt Style Sheets (QSS).
 - **Lưu trữ:** File TXT UTF-8.
-- **Cấu trúc dữ liệu:** Doubly Linked List tự cài đặt, `std::vector`, `std::unordered_map`.
+- **Cấu hình và biên dịch:** CMake, MinGW.
+- **Kiểm thử:** C++ Test, CTest và Qt Test.
 - **Quản lý mã nguồn:** Git và GitHub.
-- **Kiểm thử:** Các chương trình test C++.
+- **Tài liệu kỹ thuật:** Markdown.
 
 ## 9. Tài liệu dự án
 
 ### Tổng quan
 
-- [Tổng quan đề tài](docs/overview/TongQuanDeTai.md)
 - [Quy tắc nghiệp vụ](docs/overview/business_rules.md)
 - [Định dạng dữ liệu](docs/overview/data_format.md)
 
@@ -257,24 +242,33 @@ Quy chuẩn chi tiết được mô tả trong `AGENTS.md`.
 - [Cấu trúc thư mục](docs/architecture/cauTrucThuMuc.md)
 - [Dependency Inversion Principle](docs/architecture/dependency_inversion.md)
 - [Thiết kế phân quyền](docs/architecture/PermissionDesign.md)
-- [Business – UI Contract](docs/architecture/Business_UI_Contract.md)
+- [Quy tắc kiểm tra dữ liệu](docs/architecture/validation_rules.md)
+
+### Tài liệu kỹ thuật
+
+- [Data Structures](docs/src(docs)/data_structures/data_structures.md)
+- [Models](docs/src(docs)/models/models.md)
+- [Utils](docs/src(docs)/utils/utils.md)
+- [Data Access](docs/src(docs)/data_access/data_access.md)
+- [Business](docs/src(docs)/business/business.md)
+- [GUI](docs/src(docs)/gui/gui.md)
+- [Business – UI Contract](docs/src(docs)/gui/Business_UI_Contract.md)
+- [Kế hoạch refactor GUI](docs/src(docs)/gui/KeHoachRefactorUI.md)
 
 ### Phát triển
 
 - [Tổng quan tiến độ](docs/development/TongQuanTienDo.md)
 - [Phân công công việc](docs/development/PhanCongCongViec.md)
-- [Công việc của Hoàng](docs/development/tasks/Task_Hoang.md)
-- [Công việc của Kiệt](docs/development/tasks/Task_Kiet.md)
+- [Công việc của Hoàng](docs/development/task/Task_Hoang.md)
+- [Công việc của Kiệt](docs/development/task/Task_Kiet.md)
 
 ### Quy chuẩn chung
 
-- [AGENTS.md](AGENTS.md) – Quy định kiến trúc, viết code, viết tài liệu, kiểm thử và cộng tác.
+- [AGENTS.md](AGENTS.md)
 
 ## 10. Thành viên thực hiện
 
-Dự án được thực hiện bởi hai thành viên:
+- **Hoàng.**
+- **Kiệt.**
 
-- **Hoàng:** Phát triển Backend và xử lý nghiệp vụ.
-- **Kiệt:** Phát triển giao diện Qt và phối hợp tích hợp hệ thống.
-
-Cả hai thành viên tuân theo cùng một quy chuẩn thiết kế, phát triển, kiểm thử và quản lý mã nguồn.
+Chi tiết công việc của từng thành viên được mô tả trong tài liệu phân công công việc.
