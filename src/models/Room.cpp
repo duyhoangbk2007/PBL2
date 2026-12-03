@@ -74,32 +74,34 @@ bool Room::unlinkSeat(Seat* seat)
     return false;
 }
 
-bool Room::linkSeat(Seat* seat) {
-    if (seat == nullptr) 
-        return false;
-    if (seat->getRoomId() != this->roomId) 
-        return false;
-    if (seat->getRoom() != nullptr && seat->getRoom() != this)
-        return false;
-    if (seat->getRow() < 1 || seat->getRow() > this->rowCount || seat->getColumn() < 1 || seat->getColumn() > this->columnCount)
-        return false;
-
-    int n = this->seats.nodeCount();
-    for (int i = 0; i < n; i++)
+bool Room::linkSeat(Seat* seat)
+{
+    if (seat == nullptr || seat->getRoomId() != roomId ||
+        (seat->getRoom() != nullptr && seat->getRoom() != this) ||
+        seat->getRow() < 1 || seat->getRow() > rowCount ||
+        seat->getColumn() < 1 || seat->getColumn() > columnCount)
     {
-        Seat* current = this->seats.getAt(i)->data;
-
+        return false;
+    }
+    for (int i = 0; i < seats.nodeCount(); i++)
+    {
+        Seat* current = seats.getAt(i)->data;
         if (current == seat)
-            return true;
-        if (current->getSeatId() == seat->getSeatId()) 
+        {
+            return seat->getRoom() == this;
+        }
+        if (current->getSeatId() == seat->getSeatId() ||
+            (current->getRow() == seat->getRow() &&
+             current->getColumn() == seat->getColumn()))
+        {
             return false;
-        if (current->getRow() == seat->getRow() && current->getColumn() == seat->getColumn())
-            return false;
+        }
     }
     if (seat->getRoom() == this)
+    {
         return false;
-   
-    this->seats.pushBack(seat);
+    }
+    seats.pushBack(seat);
     seat->room = this;
     return true;
 }
@@ -119,27 +121,31 @@ int Room::getSeatCount() const {
     return this->seats.nodeCount();
 }
 
-bool Room::linkShowtime(Showtime* showtime) {
-    if (showtime == nullptr) 
+bool Room::linkShowtime(Showtime* showtime)
+{
+    if (showtime == nullptr || showtime->getRoomId() != roomId ||
+        (showtime->getRoom() != nullptr && showtime->getRoom() != this))
+    {
         return false;
-    if (showtime->getRoomId() != this->roomId)
-        return false;
-   if (showtime->getRoom() != nullptr && showtime->getRoom() != this)
-        return false;
-
-    int n = this->showtimes.nodeCount();
-    for (int i = 0; i < n; i++) {
-        Showtime* current = this->showtimes.getAt(i)->data;
+    }
+    for (int i = 0; i < showtimes.nodeCount(); i++)
+    {
+        Showtime* current = showtimes.getAt(i)->data;
         if (current == showtime)
-            return true;
+        {
+            return showtime->getRoom() == this;
+        }
         if (current->getShowtimeId() == showtime->getShowtimeId())
+        {
             return false;
+        }
     }
     if (showtime->getRoom() == this)
+    {
         return false;
-    this->showtimes.pushBack(showtime);
+    }
+    showtimes.pushBack(showtime);
     showtime->room = this;
-
     return true;
 }
 

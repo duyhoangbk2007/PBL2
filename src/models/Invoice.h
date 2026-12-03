@@ -48,6 +48,8 @@ public:
     void unlinkReferences(); //unlink member và user
     int getTicketCount() const;
     Ticket* getTicketAt(int index);
+    friend class User;
+    friend class Member;
 };
 
 #endif

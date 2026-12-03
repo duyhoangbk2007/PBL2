@@ -69,61 +69,49 @@ bool Invoice::linkShowtime(Showtime* showtime) {
     return true;
 }
 
-
-bool Invoice::linkSeller(User* seller) {
-    if (seller == nullptr || seller->getUserId() != this->staffId ||
-        (this->seller != nullptr && this->seller != seller)) {
+bool Invoice::linkSeller(User* seller)
+{
+    if (seller == nullptr)
+    {
         return false;
     }
-
-    if (!seller->linkInvoice(this)) {
-        return false;
-    }
-
-    this->seller = seller;
-    return true;
+    return seller->linkInvoice(this);
 }
 
-bool Invoice::linkMember(Member* member) {
-    if (this->memberId.empty()) {
-        return member == nullptr && this->member == nullptr;
-    }
-
+bool Invoice::linkMember(Member* member)
+{
     if (member == nullptr)
-        return false;
-
-    if (member->getMemberId() != this->memberId)
-        return false;
-
-    if (this->member != nullptr && this->member != member)
-        return false;
-
-    if (!member->linkInvoice(this)) {
-        return false;
+    {
+        return memberId.empty() && this->member == nullptr;
     }
-
-    this->member = member;
-    return true;
+    return member->linkInvoice(this);
 }
 
-bool Invoice::linkTicket(Ticket* ticket) {
-    if (ticket == nullptr || ticket->getInvoiceId() != this->invoiceId ||
-        ticket->getShowtimeId() != this->showtimeId ||
-        (ticket->invoice != nullptr && ticket->invoice != this)) {
+bool Invoice::linkTicket(Ticket* ticket)
+{
+    if (ticket == nullptr || ticket->getInvoiceId() != invoiceId ||
+        ticket->getShowtimeId() != showtimeId ||
+        (ticket->invoice != nullptr && ticket->invoice != this))
+    {
         return false;
     }
-
-    for (int index = 0; index < this->tickets.nodeCount(); ++index) {
-        Ticket* current = this->tickets.getAt(index)->data;
-        if (current == ticket) {
-            ticket->invoice = this;
-            return true;
+    for (int i = 0; i < tickets.nodeCount(); i++)
+    {
+        Ticket* current = tickets.getAt(i)->data;
+        if (current == ticket)
+        {
+            return ticket->invoice == this;
         }
-        if (current->getTicketId() == ticket->getTicketId()) {
+        if (current->getTicketId() == ticket->getTicketId())
+        {
             return false;
         }
     }
-    this->tickets.pushBack(ticket);
+    if (ticket->invoice == this)
+    {
+        return false;
+    }
+    tickets.pushBack(ticket);
     ticket->invoice = this;
     return true;
 }

@@ -32,24 +32,33 @@ Invoice* Member::getInvoiceAt(int index) {
 	return node == nullptr ? nullptr : node->data;
 }
 
-bool Member::linkInvoice(Invoice* invoice) {
-	if (invoice == nullptr || invoice->getMemberId().empty() ||
-		invoice->getMemberId() != this->memberId) {
-		return false;
-	}
-
-	for (int index = 0; index < this->invoices.nodeCount(); ++index) {
-		Invoice* current = this->invoices.getAt(index)->data;
-		if (current == invoice) {
-			return true;
-		}
-		if (current->getInvoiceId() == invoice->getInvoiceId()) {
-			return false;
-		}
-	}
-
-	this->invoices.pushBack(invoice);
-	return true;
+bool Member::linkInvoice(Invoice* invoice)
+{
+    if (invoice == nullptr || invoice->getMemberId().empty() ||
+        invoice->getMemberId() != memberId ||
+        (invoice->member != nullptr && invoice->member != this))
+    {
+        return false;
+    }
+    for (int i = 0; i < invoices.nodeCount(); i++)
+    {
+        Invoice* current = invoices.getAt(i)->data;
+        if (current == invoice)
+        {
+            return invoice->member == this;
+        }
+        if (current->getInvoiceId() == invoice->getInvoiceId())
+        {
+            return false;
+        }
+    }
+    if (invoice->member == this)
+    {
+        return false;
+    }
+    invoices.pushBack(invoice);
+    invoice->member = this;
+    return true;
 }
 
 void Member::setFullName(const string& fullName) {

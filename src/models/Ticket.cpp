@@ -134,13 +134,12 @@ bool Ticket::linkSeat(Seat* seat) {
     return true;
 }
 
-bool Ticket::linkInvoice(Invoice* invoice) {
+bool Ticket::linkInvoice(Invoice* invoice)
+{
     if (invoice == nullptr)
+    {
         return false;
-
-    if (invoice->getInvoiceId() != this->invoiceId)
-        return false;
-
+    }
     return invoice->linkTicket(this);
 }
 void Ticket::unlinkReferences()

@@ -60,6 +60,8 @@ Hàm trả `nullptr` khi index âm hoặc từ `nodeCount()` trở lên; index h
 
 Danh sách và con trỏ liên kết là **tham chiếu không sở hữu** đối tượng đích. Cần xác định rõ chủ sở hữu, vòng đời và cách gỡ liên kết khi xây dựng tầng truy xuất dữ liệu; không sao chép nông Model chứa `DoublyLinkedList<T>`.
 
+**M02.1 (03/12/2026):** 15 hàm `link` đã được đối chiếu theo [Markdown thiết kế M02.1](../../development/M02_Model_Link_Design.md). Lớp giữ danh sách kiểm tra và thiết lập cả hai chiều; lớp giữ con trỏ chuyển lời gọi sau kiểm tra `nullptr`. Link lặp chỉ thành công khi hai chiều khớp. Ba hàm link một chiều đã đúng thiết kế được giữ nguyên. Biên dịch 34 file Backend và 19 test hiện hành đạt **1.204 PASS, 0 FAIL**; chưa có test riêng cho mọi dạng liên kết lệch. `unlink`, `unlinkReferences` và cơ chế copy chưa thay đổi.
+
 ## Sườn code để đọc một Model
 
 Ví dụ rút gọn từ `Movie.h`; phần `...` biểu thị các trường/hàm đã lược bớt để thấy cấu trúc, **không phải đoạn mã cần chép vào dự án**:

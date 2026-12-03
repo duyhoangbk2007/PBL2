@@ -49,22 +49,31 @@ Invoice* User::getInvoiceAt(int index) {
     return node == nullptr ? nullptr : node->data;
 }
 
-bool User::linkInvoice(Invoice* invoice) {
-    if (invoice == nullptr || invoice->getStaffId() != this->userId) {
+bool User::linkInvoice(Invoice* invoice)
+{
+    if (invoice == nullptr || invoice->getStaffId() != userId ||
+        (invoice->seller != nullptr && invoice->seller != this))
+    {
         return false;
     }
-
-    for (int index = 0; index < this->invoices.nodeCount(); ++index) {
-        Invoice* current = this->invoices.getAt(index)->data;
-        if (current == invoice) {
-            return true;
+    for (int i = 0; i < invoices.nodeCount(); i++)
+    {
+        Invoice* current = invoices.getAt(i)->data;
+        if (current == invoice)
+        {
+            return invoice->seller == this;
         }
-        if (current->getInvoiceId() == invoice->getInvoiceId()) {
+        if (current->getInvoiceId() == invoice->getInvoiceId())
+        {
             return false;
         }
     }
-
-    this->invoices.pushBack(invoice);
+    if (invoice->seller == this)
+    {
+        return false;
+    }
+    invoices.pushBack(invoice);
+    invoice->seller = this;
     return true;
 }
 

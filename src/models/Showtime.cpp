@@ -50,21 +50,21 @@ void Showtime::setStatus(ShowtimeStatus status) {
 	this->status = status;
 }
 
-bool Showtime::linkMovie(Movie* movie) {
-    if (movie == nullptr ||
-        movie->getMovieId() != this->movieId) {
+bool Showtime::linkMovie(Movie* movie)
+{
+    if (movie == nullptr)
+    {
         return false;
     }
-
     return movie->linkShowtime(this);
 }
 
-bool Showtime::linkRoom(Room* room) {
-    if (room == nullptr ||
-        room->getRoomId() != this->roomId) {
+bool Showtime::linkRoom(Room* room)
+{
+    if (room == nullptr)
+    {
         return false;
     }
-
     return room->linkShowtime(this);
 }
 

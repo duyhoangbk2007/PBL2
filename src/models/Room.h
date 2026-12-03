@@ -35,12 +35,13 @@ public:
     bool linkShowtime(Showtime* showtime);
     bool unlinkShowtime(Showtime* showtime);
     
-    Seat* findSeat(const std::string& seatId);
     int getSeatCount() const;
-    Showtime* findShowtime(const std::string& showtimeId);
+    Seat* getSeatAt(int index);
     int getShowtimeCount() const;
     const Showtime* getShowtimeAt(int index);
-    Seat* getSeatAt(int index);
+    
+    Seat* findSeat(const std::string& seatId);
+    Showtime* findShowtime(const std::string& showtimeId);
 };
 
 #endif

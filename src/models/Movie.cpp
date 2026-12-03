@@ -82,25 +82,30 @@ void Movie::setActive(bool active) {
     this->active = active;
 }
 
-bool Movie::linkShowtime(Showtime* showtime) {
-    if (showtime == nullptr) 
-        return false;
-    if (showtime->getMovieId() != this->movieId) 
-        return false;
-    if (showtime->getMovie() != nullptr && showtime->getMovie() != this)
-        return false;
-    int n = this->showtimes.nodeCount();
-    for (int i = 0; i < n; i++)
+bool Movie::linkShowtime(Showtime* showtime)
+{
+    if (showtime == nullptr || showtime->getMovieId() != movieId ||
+        (showtime->getMovie() != nullptr && showtime->getMovie() != this))
     {
-        Showtime* current = this->showtimes.getAt(i)->data;
+        return false;
+    }
+    for (int i = 0; i < showtimes.nodeCount(); i++)
+    {
+        Showtime* current = showtimes.getAt(i)->data;
         if (current == showtime)
-            return true;
+        {
+            return showtime->getMovie() == this;
+        }
         if (current->getShowtimeId() == showtime->getShowtimeId())
+        {
             return false;
+        }
     }
     if (showtime->getMovie() == this)
+    {
         return false;
-    this->showtimes.pushBack(showtime);
+    }
+    showtimes.pushBack(showtime);
     showtime->movie = this;
     return true;
 }
