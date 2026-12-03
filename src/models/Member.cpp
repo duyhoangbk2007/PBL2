@@ -72,17 +72,17 @@ void Member::setPoints(const int& points) {
 }
 bool Member::unlinkInvoice(Invoice* invoice)
 {
-    if (invoice == nullptr)
+    if (invoice == nullptr || invoice->member != this)
     {
         return false;
     }
     for (int i = 0; i < invoices.nodeCount(); i++)
     {
         ListNode<Invoice*>* node = invoices.getAt(i);
-
         if (node != nullptr && node->data == invoice)
         {
             invoices.erase(i);
+            invoice->member = nullptr;
             return true;
         }
     }

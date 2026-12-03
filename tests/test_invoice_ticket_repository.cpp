@@ -228,6 +228,8 @@ int main()
         require(!f.tickets.add(ticket), "trung con tro");
         Ticket* duplicate = f.makeTicket("TKT0001", "A2");
         require(!f.tickets.add(duplicate), "trung ID");
+        require(duplicate->getInvoice() == nullptr && duplicate->getShowtime() == nullptr &&
+                duplicate->getSeat() == nullptr, "rollback ticket trung ID thao het tham chieu");
         delete duplicate;
         require(!f.tickets.add(nullptr), "nullptr");
         require(f.tickets.count() == 1 && ticket->getInvoice()->getTicketCount() == 1, "khong mat link");
@@ -347,6 +349,84 @@ int main()
     test("Khong load Ticket khi Invoice chua load", [](Fixture& f) {
         require(!f.tickets.load(), "phai tu choi");
         require(!f.tickets.isLoaded(), "giu unloaded");
+    });
+
+    test("Unlink Ticket dung chu, sai chu va lap", [](Fixture& f) {
+        Invoice first("INV0001", "SHW0001", "USR0001", "", "2026-12-19T10:00:00", 90000);
+        Invoice other("INV0001", "SHW0001", "USR0001", "", "2026-12-19T10:00:00", 90000);
+        Ticket ticket("TKT0001", "INV0001", "SHW0001", "A1", TicketType::REGULAR,
+                      100000, 10000, 90000, 0, TicketStatus::SOLD, "", "", "", 0);
+        require(ticket.linkInvoice(&first), "link ticket");
+        require(!other.unlinkTicket(&ticket) && first.getTicketCount() == 1 &&
+                ticket.getInvoice() == &first, "sai chu khong thao lien ket");
+        require(first.unlinkTicket(&ticket) && first.getTicketCount() == 0 &&
+                ticket.getInvoice() == nullptr, "thao hai chieu");
+        require(!first.unlinkTicket(&ticket) && !first.unlinkTicket(nullptr), "unlink lap va null");
+        ticket.unlinkReferences();
+        ticket.unlinkReferences();
+        require(ticket.getInvoice() == nullptr, "ticket cleanup lap an toan");
+    });
+
+    test("Unlink Invoice thao User va Member hai chieu", [](Fixture& f) {
+        Invoice invoice("INV0001", "SHW0001", "USR0001", "MEM0001",
+                        "2026-12-19T10:00:00", 90000);
+        require(invoice.linkSeller(&f.staff) && invoice.linkMember(&f.member), "link invoice");
+        require(f.staff.getInvoiceCount() == 1 && f.member.getInvoiceCount() == 1,
+                "danh sach hai chieu");
+        invoice.unlinkReferences();
+        require(invoice.getSeller() == nullptr && invoice.getMember() == nullptr &&
+                f.staff.getInvoiceCount() == 0 && f.member.getInvoiceCount() == 0,
+                "unlink user member hai chieu");
+        invoice.unlinkReferences();
+        require(f.staff.getInvoiceCount() == 0 && f.member.getInvoiceCount() == 0,
+                "don dep lap an toan");
+    });
+
+    test("Invoice don node Ticket lech ma khong cham chu khac", [](Fixture& f) {
+        Invoice first("INV0001", "SHW0001", "USR0001", "", "2026-12-19T10:00:00", 90000);
+        Invoice other("INV0001", "SHW0001", "USR0001", "", "2026-12-19T10:00:00", 90000);
+        Ticket ticket("TKT0001", "INV0001", "SHW0001", "A1", TicketType::REGULAR,
+                      100000, 10000, 90000, 0, TicketStatus::SOLD, "", "", "", 0);
+        Ticket unrelated("TKT0002", "INV0001", "SHW0001", "A2", TicketType::REGULAR,
+                         100000, 10000, 90000, 0, TicketStatus::SOLD, "", "", "", 0);
+        require(ticket.linkInvoice(&first) && unrelated.linkInvoice(&other), "link hai invoice");
+        ticket = unrelated; // Tao fixture lech: first giu node, ticket tro sang other.
+        require(!first.unlinkTicket(&ticket) && first.getTicketCount() == 1,
+                "unlink truc tiep tu choi lien ket lech");
+        first.unlinkReferences();
+        require(first.getTicketCount() == 0 && other.getTicketCount() == 1 &&
+                other.getTicketAt(0) == &unrelated && ticket.getInvoice() == &other,
+                "don node first, khong sua other");
+        ticket.unlinkReferences();
+        ticket.unlinkReferences();
+        require(ticket.getInvoice() == nullptr && other.getTicketCount() == 1,
+                "ticket don con tro khi invoice thieu node");
+        unrelated.unlinkReferences();
+        require(other.getTicketCount() == 0, "don lien ket con lai");
+    });
+
+    test("Destructor Repository thao Ticket roi Invoice", [](Fixture& f) {
+        const fs::path invoicesPath = f.dir / "destructor_invoices.txt";
+        const fs::path ticketsPath = f.dir / "destructor_tickets.txt";
+        writeFile(invoicesPath, "");
+        writeFile(ticketsPath, "");
+        {
+            InvoiceRepository invoices(invoicesPath.string(), f.showtimes, f.users, f.members);
+            require(invoices.load(), "load invoice");
+            {
+                TicketRepository tickets(ticketsPath.string(), f.showtimes, f.seats, invoices);
+                require(tickets.load(), "load ticket");
+                require(invoices.add(f.makeInvoice()), "add invoice");
+                require(tickets.add(f.makeTicket()), "add ticket");
+                require(invoices.findById("INV0001")->getTicketCount() == 1, "link truoc huy");
+            }
+            require(invoices.findById("INV0001")->getTicketCount() == 0,
+                    "ticket destructor thao khoi invoice");
+            require(f.staff.getInvoiceCount() == 1 && f.member.getInvoiceCount() == 1,
+                    "invoice con lien ket truoc khi huy");
+        }
+        require(f.staff.getInvoiceCount() == 0 && f.member.getInvoiceCount() == 0,
+                "invoice destructor thao user member");
     });
 
     cout << "\n===== SUMMARY =====\nPassed: " << passed

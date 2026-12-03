@@ -62,6 +62,8 @@ Danh sách và con trỏ liên kết là **tham chiếu không sở hữu** đ�
 
 **M02.1 (03/12/2026):** 15 hàm `link` đã được đối chiếu theo [Markdown thiết kế M02.1](../../development/M02_Model_Link_Design.md). Lớp giữ danh sách kiểm tra và thiết lập cả hai chiều; lớp giữ con trỏ chuyển lời gọi sau kiểm tra `nullptr`. Link lặp chỉ thành công khi hai chiều khớp. Ba hàm link một chiều đã đúng thiết kế được giữ nguyên. Biên dịch 34 file Backend và 19 test hiện hành đạt **1.204 PASS, 0 FAIL**; chưa có test riêng cho mọi dạng liên kết lệch. `unlink`, `unlinkReferences` và cơ chế copy chưa thay đổi.
 
+**M02.2:** Theo [Markdown thiết kế M02.2](../../development/M02_2_Model_Unlink_Design.md), `Invoice::unlinkTicket`, `User::unlinkInvoice` và `Member::unlinkInvoice` kiểm tra và tháo cả hai chiều; `Invoice::unlinkReferences` dọn được node Ticket lệch mà không lặp vô hạn; `Ticket::unlinkReferences` xóa con trỏ còn lại khi Invoice thiếu node. Ba hàm unlink của Movie/Room giữ nguyên. Biên dịch 34 file Backend và 19 test hiện hành đạt **1.208 PASS, 0 FAIL**; trong đó test Invoice/Ticket có thêm ca unlink sai chủ, lặp, liên kết lệch, rollback và destructor. Không thay đổi cơ chế copy.
+
 ## Sườn code để đọc một Model
 
 Ví dụ rút gọn từ `Movie.h`; phần `...` biểu thị các trường/hàm đã lược bớt để thấy cấu trúc, **không phải đoạn mã cần chép vào dự án**:

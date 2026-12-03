@@ -94,7 +94,7 @@ void User::setActive(bool active) {
 }
 bool User::unlinkInvoice(Invoice* invoice)
 {
-    if (invoice == nullptr)
+    if (invoice == nullptr || invoice->seller != this)
     {
         return false;
     }
@@ -104,6 +104,7 @@ bool User::unlinkInvoice(Invoice* invoice)
         if (node != nullptr && node->data == invoice)
         {
             invoices.erase(i);
+            invoice->seller = nullptr;
             return true;
         }
     }

@@ -147,6 +147,7 @@ void Ticket::unlinkReferences()
     if (invoice != nullptr)
     {
         invoice->unlinkTicket(this);
+        invoice = nullptr;
     }
     showtime = nullptr;
     seat = nullptr;

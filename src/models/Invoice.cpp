@@ -117,14 +117,13 @@ bool Invoice::linkTicket(Ticket* ticket)
 }
 bool Invoice::unlinkTicket(Ticket* ticket)
 {
-    if (ticket == nullptr)
+    if (ticket == nullptr || ticket->invoice != this)
     {
         return false;
     }
     for (int i = 0; i < tickets.nodeCount(); i++)
     {
         ListNode<Ticket*>* node = tickets.getAt(i);
-
         if (node != nullptr && node->data == ticket)
         {
             tickets.erase(i);
@@ -140,16 +139,17 @@ void Invoice::unlinkReferences()
     while (tickets.nodeCount() > 0)
     {
         Ticket* ticket = tickets.getAt(0)->data;
-        unlinkTicket(ticket);
+        if (!unlinkTicket(ticket))
+        {
+            tickets.popFront();
+        }
     }
-    if (seller != nullptr)
+    if (seller != nullptr && !seller->unlinkInvoice(this))
     {
-        seller->unlinkInvoice(this);
         seller = nullptr;
     }
-    if (member != nullptr)
+    if (member != nullptr && !member->unlinkInvoice(this))
     {
-        member->unlinkInvoice(this);
         member = nullptr;
     }
     showtime = nullptr;
