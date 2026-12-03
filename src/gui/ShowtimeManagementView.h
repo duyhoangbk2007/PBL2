@@ -8,6 +8,7 @@ class RoomService;
 class QComboBox;
 class QDateEdit;
 class QLabel;
+class QPushButton;
 
 class ShowtimeManagementView : public CatalogView
 {
@@ -22,6 +23,7 @@ private:
     void detail();
     void cancel();
     void remove();
+    void updateActions();
     ShowtimeService& service;
     MovieService& movies;
     RoomService& rooms;
@@ -33,4 +35,7 @@ private:
     QComboBox* byStatus;
     QLabel* resultCount;
     QLabel* emptyState;
+    QPushButton* editButton = nullptr;
+    QPushButton* cancelButton = nullptr;
+    QPushButton* removeButton = nullptr;
 };

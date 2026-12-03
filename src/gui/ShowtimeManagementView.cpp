@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QItemSelectionModel>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QTableWidget>
@@ -57,14 +58,26 @@ QString caption(QComboBox* box, const QString& id)
     return index >= 0 ? box->itemText(index) : id;
 }
 
-QString statusText(ShowtimeStatus status)
+QString statusText(const Showtime& show, const QString& now)
 {
-    return status == ShowtimeStatus::CANCELLED ? "Đã hủy" : "Đã lên lịch";
+    if (show.getStatus() == ShowtimeStatus::CANCELLED) { return QString::fromUtf8("Đã hủy"); }
+    if (now < QString::fromStdString(show.getStartAt())) { return QString::fromUtf8("Sắp chiếu"); }
+    if (now < QString::fromStdString(show.getEndAt())) { return QString::fromUtf8("Đang chiếu"); }
+    return QString::fromUtf8("Đã kết thúc");
+}
+
+QString statusKey(const Showtime& show, const QString& now)
+{
+    if (show.getStatus() == ShowtimeStatus::CANCELLED) { return "CANCELLED"; }
+    if (now < QString::fromStdString(show.getStartAt())) { return "UPCOMING"; }
+    if (now < QString::fromStdString(show.getEndAt())) { return "RUNNING"; }
+    return "FINISHED";
 }
 
 QString displayTime(const QString& iso)
 {
-    return iso.left(10) + " " + iso.mid(11, 5);
+    QString result = iso;
+    return result.replace('T', ' ');
 }
 }
 
@@ -88,6 +101,13 @@ ShowtimeManagementView::ShowtimeManagementView(ShowtimeService& service, MovieSe
     action("Sửa", auth.hasPermission("SHOWTIME_UPDATE") && transactionReady, [this] { form(false); });
     action("Hủy suất", auth.hasPermission("SHOWTIME_CANCEL") && transactionReady, [this] { cancel(); });
     action("Xóa suất", auth.hasPermission("SHOWTIME_DELETE") && transactionReady, [this] { remove(); });
+    for (auto* button : findChildren<QPushButton*>()) {
+        if (button->text() == QString::fromUtf8("Sửa")) { editButton = button; }
+        if (button->text() == QString::fromUtf8("Hủy suất")) { cancelButton = button; }
+        if (button->text() == QString::fromUtf8("Xóa suất")) { removeButton = button; }
+    }
+    connect(table->selectionModel(), &QItemSelectionModel::currentRowChanged,
+            this, [this] { updateActions(); });
 
     auto* filters = new QHBoxLayout;
     auto addFilter = [&](const QString& title, QComboBox* box) {
@@ -116,8 +136,10 @@ ShowtimeManagementView::ShowtimeManagementView(ShowtimeService& service, MovieSe
     connect(byDate, &QDateEdit::dateChanged, this, [this] { filter(); });
     addFilter("Trạng thái", byStatus);
     byStatus->addItem("Tất cả trạng thái");
-    byStatus->addItem("Đã lên lịch", "SCHEDULED");
-    byStatus->addItem("Đã hủy", "CANCELLED");
+    byStatus->addItem(QString::fromUtf8("Sắp chiếu"), "UPCOMING");
+    byStatus->addItem(QString::fromUtf8("Đang chiếu"), "RUNNING");
+    byStatus->addItem(QString::fromUtf8("Đã kết thúc"), "FINISHED");
+    byStatus->addItem(QString::fromUtf8("Đã hủy"), "CANCELLED");
     byMovie->setObjectName("movieFilter");
     auto* reset = new QPushButton("Xóa bộ lọc");
     filters->addWidget(reset, 0, Qt::AlignBottom);
@@ -153,6 +175,7 @@ void ShowtimeManagementView::refresh(const QString& movieId)
             fillRooms(byRoom, rooms, false);
         }
         QStringList rows;
+        const QString now = QString::fromStdString(DateTime::getCurrentDateTime());
         const int count = service.getShowtimeCount();
         for (int i = 0; i < count; ++i) {
             const Showtime* show = service.getShowtimeAt(i);
@@ -168,9 +191,9 @@ void ShowtimeManagementView::refresh(const QString& movieId)
             rows << QString::fromStdString(show->getShowtimeId())
                  << caption(byMovie, movie) << caption(byRoom, room)
                  << (displayTime(start) + "\nđến " + displayTime(end))
-                 << statusText(show->getStatus())
+                 << statusText(*show, now)
                  << movie << room << start.left(10)
-                 << (show->getStatus() == ShowtimeStatus::SCHEDULED ? "SCHEDULED" : "CANCELLED");
+                 << statusKey(*show, now);
         }
         table->setRowCount(0);
         for (int i = 0; i + 8 < rows.size(); i += 9) {
@@ -194,12 +217,14 @@ void ShowtimeManagementView::refresh(const QString& movieId)
                 break;
             }
         }
+        updateActions();
     } catch (const std::exception& error) {
         status->setText("Không tải được danh sách suất chiếu: " + QString::fromUtf8(error.what()));
         table->setRowCount(0);
         resultCount->setText("Không thể tải dữ liệu");
         emptyState->setText("Không thể tải danh sách suất chiếu.");
         emptyState->show();
+        updateActions();
     }
 }
 
@@ -226,6 +251,36 @@ void ShowtimeManagementView::filter()
     resultCount->setText(QString("%1 / %2 suất").arg(visible).arg(table->rowCount()));
     emptyState->setText("Không có suất chiếu phù hợp.");
     emptyState->setVisible(visible == 0);
+    updateActions();
+}
+
+void ShowtimeManagementView::updateActions()
+{
+    const QString id = selectedId();
+    bool futureScheduled = false;
+    if (!id.isEmpty()) {
+        try {
+            const Showtime* show = service.findShowtimeById(id.toStdString());
+            futureScheduled = show && show->getStatus() == ShowtimeStatus::SCHEDULED &&
+                DateTime::isBefore(DateTime::getCurrentDateTime(), show->getStartAt());
+        } catch (const std::exception&) {
+            // The Service remains responsible for reporting data or permission errors on action.
+        }
+    }
+    if (editButton) {
+        editButton->setEnabled(futureScheduled);
+        editButton->setToolTip(futureScheduled ? QString() :
+            QString::fromUtf8("Chỉ sửa suất sắp chiếu, chưa bắt đầu; Service còn kiểm tra lịch sử vé."));
+    }
+    if (cancelButton) {
+        cancelButton->setEnabled(futureScheduled);
+        cancelButton->setToolTip(futureScheduled ? QString() :
+            QString::fromUtf8("Chỉ hủy suất sắp chiếu, chưa bắt đầu; Service còn kiểm tra vé SOLD."));
+    }
+    if (removeButton) {
+        removeButton->setEnabled(!id.isEmpty());
+        removeButton->setToolTip(QString::fromUtf8("Xóa không phụ thuộc thời gian; Service chỉ cho xóa khi không có lịch sử Ticket hoặc Invoice."));
+    }
 }
 
 void ShowtimeManagementView::detail()
@@ -245,7 +300,7 @@ void ShowtimeManagementView::detail()
     const QString roomId = QString::fromStdString(show->getRoomId());
     const QString startAt = QString::fromStdString(show->getStartAt());
     const QString endAt = QString::fromStdString(show->getEndAt());
-    const QString state = statusText(show->getStatus());
+    const QString state = statusText(*show, QString::fromStdString(DateTime::getCurrentDateTime()));
     QDialog dialog(this);
     dialog.setWindowTitle("Chi tiết suất chiếu");
     QFormLayout fields(&dialog);
@@ -284,6 +339,12 @@ void ShowtimeManagementView::form(bool creating)
             refresh();
             return;
         }
+        if (show->getStatus() != ShowtimeStatus::SCHEDULED ||
+            !DateTime::isBefore(DateTime::getCurrentDateTime(), show->getStartAt())) {
+            status->setText(QString::fromUtf8("Suất đã hủy hoặc đã bắt đầu; không thể sửa thời gian, phim hoặc phòng."));
+            updateActions();
+            return;
+        }
         movieId = QString::fromStdString(show->getMovieId());
         roomId = QString::fromStdString(show->getRoomId());
         startValue = QString::fromStdString(show->getStartAt());
@@ -317,7 +378,7 @@ void ShowtimeManagementView::form(bool creating)
     QLabel end(&dialog);
     end.setObjectName("showtimeEndPreview");
     fields.addRow("Kết thúc", &end);
-    fields.addRow("Trạng thái", new QLabel("Đã lên lịch", &dialog));
+    fields.addRow("Trạng thái", new QLabel(QString::fromUtf8("Sắp chiếu"), &dialog));
     QLabel error(&dialog);
     error.setObjectName("showtimeFormError");
     error.setTextFormat(Qt::PlainText);
@@ -346,6 +407,8 @@ void ShowtimeManagementView::form(bool creating)
     connect(&start, &QDateTimeEdit::dateTimeChanged, &dialog, preview);
     preview();
     QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons.button(QDialogButtonBox::Ok)->setText(QString::fromUtf8("Lưu thay đổi"));
+    buttons.button(QDialogButtonBox::Cancel)->setText(QString::fromUtf8("Hủy bỏ"));
     fields.addRow(&buttons);
     bool changed = false;
     connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -361,9 +424,18 @@ void ShowtimeManagementView::form(bool creating)
                 error.setText("Quyền thao tác hoặc quyền xem phim/phòng đã thay đổi.");
                 return;
             }
-            if (!creating && !service.findShowtimeById(id.toStdString())) {
-                error.setText("Suất chiếu không còn tồn tại. Đóng form để tải lại.");
-                return;
+            if (!creating) {
+                const Showtime* current = service.findShowtimeById(id.toStdString());
+                if (!current) {
+                    error.setText("Suất chiếu không còn tồn tại. Đóng form để tải lại.");
+                    return;
+                }
+                if (current->getStatus() != ShowtimeStatus::SCHEDULED ||
+                    !DateTime::isBefore(DateTime::getCurrentDateTime(), current->getStartAt())) {
+                    error.setText(QString::fromUtf8("Suất đã hủy hoặc đã bắt đầu; không thể sửa."));
+                    updateActions();
+                    return;
+                }
             }
             const QString selectedMovie = movie.currentData().toString();
             const QString selectedRoom = room.currentData().toString();
@@ -373,11 +445,15 @@ void ShowtimeManagementView::form(bool creating)
                 return;
             }
             const std::string startAt = start.dateTime().toString(isoFormat).toStdString();
+            if (!DateTime::isBefore(DateTime::getCurrentDateTime(), startAt)) {
+                error.setText(QString::fromUtf8("Giờ bắt đầu phải ở tương lai."));
+                return;
+            }
             const std::string endAt = DateTime::addMinutes(startAt, film->getDurationMinutes());
             Showtime values(id.toStdString(), selectedMovie.toStdString(), selectedRoom.toStdString(),
                             startAt, endAt, ShowtimeStatus::SCHEDULED);
             if (!(creating ? service.addShowtime(&values) : service.updateShowtime(values))) {
-                error.setText("Service từ chối thao tác. Kiểm tra lịch, ngày chiếu, phim/phòng và lịch sử vé.");
+                error.setText(QString::fromUtf8("Service từ chối thao tác. Kiểm tra lịch chiếu và lịch sử vé; không thể xác định thêm nguyên nhân qua API hiện có."));
                 return;
             }
             changed = true;
@@ -408,13 +484,20 @@ void ShowtimeManagementView::cancel()
         status->setText("Hãy chọn một suất chiếu trong danh sách.");
         return;
     }
+    const Showtime* selected = service.findShowtimeById(id.toStdString());
+    if (!selected || selected->getStatus() != ShowtimeStatus::SCHEDULED ||
+        !DateTime::isBefore(DateTime::getCurrentDateTime(), selected->getStartAt())) {
+        status->setText(QString::fromUtf8("Chỉ hủy suất sắp chiếu chưa bắt đầu."));
+        updateActions();
+        return;
+    }
     if (QMessageBox::question(this, "Hủy suất chiếu", "Hủy suất " + id + "? Vé đã bán không được tự động hủy hoặc hoàn tiền.",
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
     try {
         if (!service.findShowtimeById(id.toStdString()) || !service.cancelShowtime(id.toStdString())) {
-            status->setText("Không thể hủy suất. Kiểm tra giờ bắt đầu và vé SOLD còn hiệu lực.");
+            status->setText(QString::fromUtf8("Service từ chối hủy suất; không thể xác định thêm nguyên nhân qua API hiện có."));
             return;
         }
         refresh();
@@ -437,7 +520,7 @@ void ShowtimeManagementView::remove()
     }
     try {
         if (!service.findShowtimeById(id.toStdString()) || !service.removeShowtime(id.toStdString())) {
-            status->setText("Không thể xóa suất. Kiểm tra lịch sử Ticket và Invoice liên kết.");
+            status->setText(QString::fromUtf8("Service từ chối xóa suất. Việc xóa không phụ thuộc thời gian nhưng yêu cầu không có Ticket hoặc Invoice tham chiếu."));
             return;
         }
         refresh();

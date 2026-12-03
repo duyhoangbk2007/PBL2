@@ -24,7 +24,7 @@ private:
     struct Line { QString id; SeatType seat; TicketType ticket; };
     ApplicationContext& ctx;
     QStackedWidget* steps;
-    QLabel *progress, *notice, *reviewTitle, *total, *estimate;
+    QLabel *progress, *notice, *reviewTitle, *total, *estimate, *selectedSeats;
     QLineEdit *search, *memberQuery;
     QComboBox *movies, *shows, *members;
     BookingGrid* grid;

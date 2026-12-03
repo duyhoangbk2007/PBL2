@@ -26,6 +26,7 @@ private:
     bool storageSuspect = false;
     std::array<QDoubleSpinBox*, 5> fields{};
     std::array<double, 5> displayed{};
+    std::array<bool, 3> fractionalPrice{};
     std::array<QLabel*, 3> cards{};
     QPushButton* reset;
     QPushButton* apply;

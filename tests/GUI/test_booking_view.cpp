@@ -86,6 +86,7 @@ int main(int argc, char* argv[])
     auto* query = view.findChild<QLineEdit*>("memberLookup");
     auto* notice = view.findChild<QLabel*>("catalogStatus");
     auto* total = view.findChild<QLabel*>("quoteTotal");
+    auto* selectedSeats = view.findChild<QLabel*>("bookingSelectedSeats");
     check(movies && shows && grid && types && quote && member && query && total,
           "Booking controls are present");
     if (!movies || !shows || !grid || !types || !quote || !member || !query || !total) { return 2; }
@@ -105,13 +106,46 @@ int main(int argc, char* argv[])
         QTest::mouseClick(grid->viewport(), Qt::LeftButton, Qt::NoModifier,
                           grid->visualRect(index).center());
     };
+    auto color = [&](int row, int col) {
+        return grid->model()->index(row, col).data(Qt::BackgroundRole).value<QColor>();
+    };
+    check(color(0, 0) == QColor("#DBEAFE") && color(1, 0) == QColor("#FEF3C7") &&
+          color(4, 3) == QColor("#F3E8FF") &&
+          color(0, 1) == QColor("#EF4444") && color(0, 3) == QColor("#F1F5F9"),
+          "Seat map colors distinguish standard, couple, sold and empty positions");
     cell(0, 1);
     check(types->rowCount() == 0, "Already sold seat cannot be selected");
+    cell(0, 3);
+    check(types->rowCount() == 0, "Empty position cannot be selected");
     cell(0, 0);
     cell(4, 3);
-    check(types->rowCount() == 2, "Standard and couple seats can be selected");
+    check(types->rowCount() == 2 && color(0, 0) == QColor("#16A34A") &&
+          color(4, 3) == QColor("#16A34A") &&
+          grid->model()->index(4, 3).data().toString().contains(QString::fromUtf8("✓")) &&
+          selectedSeats && selectedSeats->text().contains("A01") && selectedSeats->text().contains("E04"),
+          "Selection turns seats green with ticks and updates selected list");
     button(view, "Hoàn tác chọn ghế")->click();
-    check(types->rowCount() == 1 && types->item(0, 0)->text() == "A01", "Undo removes last seat");
+    check(types->rowCount() == 1 && types->item(0, 0)->text() == "A01" &&
+          color(4, 3) == QColor("#F3E8FF"), "Undo restores the couple seat color");
+    button(view, "Quay lại")->click();
+    cell(0, 0);
+    check(types->rowCount() == 0 && color(0, 0) == QColor("#DBEAFE") &&
+          selectedSeats->text().contains(QString::fromUtf8("Chưa có")),
+          "Clicking a selected seat restores its own type color");
+    cell(0, 0);
+    cell(4, 3);
+    button(view, "Bỏ chọn tất cả ghế")->click();
+    check(types->rowCount() == 0 && color(0, 0) == QColor("#DBEAFE") &&
+          color(4, 3) == QColor("#F3E8FF"), "Clear all restores each seat type color");
+    button(view, "Quay lại")->click();
+    cell(0, 0);
+    cell(4, 3);
+    shows->setCurrentIndex(0);
+    check(grid->model()->rowCount() == 0 && selectedSeats->text().contains(QString::fromUtf8("Chưa có")),
+          "Changing showtime clears seat colors and selected list");
+    shows->setCurrentIndex(shows->findData("SHW0001"));
+    button(view, "Tiếp tục →")->click();
+    cell(0, 0);
     cell(4, 3);
     button(view, "Tiếp tục →")->click();
     auto* studentType = qobject_cast<QComboBox*>(types->cellWidget(1, 2));

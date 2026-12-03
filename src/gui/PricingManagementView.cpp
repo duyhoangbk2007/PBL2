@@ -8,6 +8,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLocale>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <cmath>
@@ -16,6 +17,20 @@
 namespace {
 const QStringList captions = {"Ghế thường", "Ghế VIP", "Ghế đôi", "Học sinh", "Thành viên"};
 const SeatType seatTypes[] = {SeatType::STANDARD, SeatType::VIP, SeatType::COUPLE};
+
+class PercentSpinBox : public QDoubleSpinBox
+{
+public:
+    using QDoubleSpinBox::QDoubleSpinBox;
+protected:
+    QString textFromValue(double value) const override
+    {
+        QString text = locale().toString(value, 'f', decimals());
+        while (text.endsWith('0')) { text.chop(1); }
+        if (text.endsWith(locale().decimalPoint())) { text.chop(1); }
+        return text;
+    }
+};
 }
 
 QString formatVnd(double value)
@@ -28,7 +43,7 @@ QString formatVnd(double value)
     if (result.endsWith(locale.decimalPoint())) {
         result.chop(1);
     }
-    return result + " ₫";
+    return result + QString::fromUtf8(" đ");
 }
 
 PricingManagementView::PricingManagementView(PricingService& pricing, AuthService& auth,
@@ -64,13 +79,15 @@ PricingManagementView::PricingManagementView(PricingService& pricing, AuthServic
         if (i == 3) {
             form->addRow(new QLabel("Tỷ lệ giảm giá"));
         }
-        fields[i] = new QDoubleSpinBox;
+        fields[i] = i < 3 ? new QDoubleSpinBox : new PercentSpinBox;
         fields[i]->setObjectName(QString("pricingField%1").arg(i));
-        fields[i]->setDecimals(6);
+        fields[i]->setDecimals(i < 3 ? 0 : 6);
         fields[i]->setRange(0, i < 3 ? std::numeric_limits<double>::max() : 100);
         fields[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-        fields[i]->setLocale(QLocale(QLocale::Vietnamese));
-        fields[i]->setSuffix(i < 3 ? " VND" : " %");
+        fields[i]->setLocale(QLocale(QLocale::Vietnamese, QLocale::Vietnam));
+        fields[i]->setGroupSeparatorShown(i < 3);
+        fields[i]->setSingleStep(i < 3 ? 1000 : 1);
+        fields[i]->setSuffix(i < 3 ? QString::fromUtf8(" đ") : " %");
         form->addRow(captions[i], fields[i]);
     }
     reset->setObjectName("pricingReset");
@@ -116,16 +133,29 @@ void PricingManagementView::refresh()
                                  p->getStudentDiscount(), p->getMemberDiscount()};
         const bool permitted = auth.hasPermission("PRICING_UPDATE");
         bool representable = true;
+        QStringList fractional;
+        const QLocale vietnamese(QLocale::Vietnamese, QLocale::Vietnam);
         for (int i = 0; i < 5; ++i) {
-            fields[i]->setValue(values[i]);
-            displayed[i] = fields[i]->value();
-            const bool exact = displayed[i] == values[i];
+            const bool legacyFraction = i < 3 && std::isfinite(values[i]) && std::trunc(values[i]) != values[i];
+            if (i < 3) {
+                fractionalPrice[i] = legacyFraction;
+                fields[i]->setSpecialValueText(legacyFraction ? QString::fromUtf8("Nhập giá nguyên mới") : QString());
+            }
+            fields[i]->setValue(legacyFraction ? 0 : values[i]);
+            displayed[i] = values[i];
+            bool parsed = false;
+            const double sixDecimalValue = vietnamese.toDouble(vietnamese.toString(values[i], 'f', 6), &parsed);
+            const bool exact = legacyFraction ? parsed && sixDecimalValue == values[i] :
+                fields[i]->value() == values[i];
             representable &= exact;
             const QString source = QLocale(QLocale::Vietnamese).toString(values[i], 'g', 17);
-            fields[i]->setToolTip(exact ? QString() : "Giá trị trong dữ liệu: " + source);
+            fields[i]->setToolTip(legacyFraction ? QString::fromUtf8("Giá cũ: ") + formatVnd(values[i]) +
+                QString::fromUtf8(". Nhập giá nguyên mới nếu muốn thay đổi.") :
+                (exact ? QString() : "Giá trị trong dữ liệu: " + source));
             if (i < 3) {
-                cards[i]->setText(exact ? formatVnd(values[i]) : source + " ₫");
+                cards[i]->setText(exact ? formatVnd(values[i]) : source + QString::fromUtf8(" đ"));
                 cards[i]->setToolTip(cards[i]->text());
+                if (legacyFraction) { fractional << captions[i] + ": " + formatVnd(values[i]); }
             }
         }
         const bool writable = permitted && representable && !storageSuspect &&
@@ -139,6 +169,10 @@ void PricingManagementView::refresh()
             message->setText("Bảng giá có giá trị vượt độ chính xác lưu 6 chữ số thập phân. "
                              "Đã khóa chỉnh sửa để giữ nguyên dữ liệu.");
         }
+        if (representable && !fractional.isEmpty()) {
+            message->setText(QString::fromUtf8("Giá cũ có phần lẻ: ") + fractional.join(", ") +
+                             QString::fromUtf8(". Giá cũ được giữ nguyên; muốn thay đổi, nhập giá nguyên mới và xác nhận trước khi lưu."));
+        }
         if (storageSuspect || (context && context->isSavingBlocked())) {
             message->setText("Đã khóa ghi vì dữ liệu lưu trữ có thể không nhất quán; cần đối soát TXT trước khi mở lại ứng dụng.");
         }
@@ -150,6 +184,7 @@ void PricingManagementView::save()
     if (!apply->isEnabled() || !auth.hasPermission("PRICING_UPDATE")) { return; }
     for (int i = 0; i < 5; ++i) {
         const double value = fields[i]->value();
+        if (i < 3 && fractionalPrice[i] && value == 0) { continue; }
         if (!fields[i]->hasAcceptableInput() || !std::isfinite(value) ||
             (i < 3 && value <= 0) || (i >= 3 && (value < 0 || value > 100))) {
             message->setText("Giá trị không hợp lệ tại " + captions[i] + ". Chưa ghi thay đổi nào.");
@@ -157,10 +192,26 @@ void PricingManagementView::save()
             return;
         }
     }
+    QStringList replacing;
+    for (int i = 0; i < 3; ++i) {
+        if (fractionalPrice[i] && fields[i]->value() != 0) {
+            replacing << captions[i] + ": " + formatVnd(displayed[i]) +
+                QString::fromUtf8(" → ") + formatVnd(fields[i]->value());
+        }
+    }
+    if (!replacing.isEmpty() &&
+        QMessageBox::question(this, QString::fromUtf8("Xác nhận thay giá có phần lẻ"),
+                              QString::fromUtf8("Giá cũ có phần lẻ. Xác nhận thay bằng giá nguyên mới?\n") +
+                                  replacing.join("\n"),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        message->setText(QString::fromUtf8("Chưa ghi thay đổi. Giá cũ có phần lẻ vẫn được giữ nguyên."));
+        return;
+    }
     QStringList saved;
     QString failed;
     for (int i = 0; i < 5; ++i) {
         const double value = fields[i]->value();
+        if (i < 3 && fractionalPrice[i] && value == 0) { continue; }
         if (displayed[i] == value) {
             continue;
         }

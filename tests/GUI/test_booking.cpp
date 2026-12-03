@@ -135,7 +135,7 @@ void run()
             "price editor bounds");
     require(!ctx.pricing.updateSeatPrice(SeatType::STANDARD, 0) &&
             !ctx.pricing.updateDiscountRate(DiscountType::MEMBER, 101), "invalid price accepted");
-    fields[0]->setValue(89000.5);
+    fields[0]->setValue(89001);
     fields[2]->setValue(155000);
     fields[3]->setValue(12);
     button(prices, "Lưu thay đổi")->click();
@@ -144,7 +144,7 @@ void run()
     button(prices, "Lưu thay đổi")->click();
     const auto stored = readFile(files.filePath("pricing.txt"));
     require(stored != readFile(QString(PBL2_GUI_FIXTURES) + "/pricing.txt") &&
-            ctx.pricing.getBasePrice(SeatType::STANDARD) == 89000.5 &&
+            ctx.pricing.getBasePrice(SeatType::STANDARD) == 89001 &&
             ctx.pricing.getPricing()->getCouplePrice() == 155000,
             "successful price update did not persist in TXT and RAM");
     capture(window, "gia-ve");
@@ -184,7 +184,9 @@ void run()
     require(types->rowCount() == 1 && types->item(0,0)->text() == "A01", "undo order");
     cell(4, 3);
     cell(4, 3);
-    require(types->rowCount() == 2, "couple duplicated");
+    require(types->rowCount() == 1 && types->item(0,0)->text() == "A01", "couple click toggles selection");
+    cell(4, 3);
+    require(types->rowCount() == 2, "couple can be reselected once");
     auto* clearSeats = button(booking, "Bỏ chọn tất cả ghế");
     clearSeats->click();
     require(!clearSeats->isEnabled() && !button(booking, "Hoàn tác chọn ghế")->isEnabled() &&
@@ -218,7 +220,7 @@ void run()
     BookingSummary summary;
     require(ctx.booking.calculateBooking("SHW0001", {{"A01", TicketType::REGULAR}, {"E04", TicketType::STUDENT}},
                                          "MEM0001", summary) &&
-            quote->rowCount() == 2 && quote->item(1,1)->text() == "COUPLE" &&
+            quote->rowCount() == 2 && quote->item(1,1)->text() == QString::fromUtf8("Ghế đôi") &&
             quote->item(0,5)->text() == formatVnd(summary.ticketPrices[0]) &&
             quote->item(1,5)->text() == formatVnd(summary.ticketPrices[1]) &&
             total->text().contains(formatVnd(summary.totalAmount)), "per-ticket quote");
@@ -349,16 +351,16 @@ void restartChild(const QString& mode)
         return;
     }
     if (mode == "--write-price") {
-        editors[0]->setValue(123456789012.5);
+        editors[0]->setValue(123456789012);
         editors[3]->setValue(17.125);
         button(prices, "Lưu thay đổi")->click();
     }
     if (mode == "--write-price") {
-        require(ctx.pricing.getBasePrice(SeatType::STANDARD) == 123456789012.5 &&
-                editors[0]->value() == 123456789012.5 && editors[3]->value() == 17.125,
+        require(ctx.pricing.getBasePrice(SeatType::STANDARD) == 123456789012 &&
+                editors[0]->value() == 123456789012 && editors[3]->value() == 17.125,
                 "RAM price update mismatch");
     } else {
-        require(ctx.pricing.getBasePrice(SeatType::STANDARD) == 123456789012.5,
+        require(ctx.pricing.getBasePrice(SeatType::STANDARD) == 123456789012,
                 "immediately saved price missing after restart");
     }
     window.close();
@@ -393,7 +395,7 @@ void testRestart()
     child("--write-price");
     const auto path = target.filePath("pricing.txt");
     const auto saved = readFile(path);
-    require(saved != readFile(fixtures.filePath("pricing.txt")) && saved.contains("STANDARD|123456789012.5"),
+    require(saved != readFile(fixtures.filePath("pricing.txt")) && saved.contains("STANDARD|123456789012.000000"),
             "PricingService did not persist successful update");
     child("--read-price");
     require(readFile(path) == saved, "read-only restart changed prices");
@@ -404,7 +406,7 @@ void testRestart()
     }
     const QByteArray damaged = "STANDARD|70000\nSTANDARD|9\n";
     auto precise = saved;
-    precise.replace("STANDARD|123456789012.5", "STANDARD|0.0000001");
+    precise.replace("STANDARD|123456789012.000000", "STANDARD|0.0000001");
     writeFile(path, precise);
     child("--precise-price");
     require(readFile(path) == precise, "high-precision source overwritten");

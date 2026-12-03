@@ -397,10 +397,23 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         return false;
     }
     table->selectRow(0);
-    confirmDeletion(QMessageBox::Yes);
-    button(view, "Hủy suất")->click();
     if (context.showtimes.findShowtimeById("SHW0001")->getStatus() != ShowtimeStatus::SCHEDULED ||
-        table->item(0, 4)->text() != "Đã lên lịch") { return false; }
+        table->item(0, 4)->text() != QString::fromUtf8("Đã kết thúc") ||
+        !table->item(0, 3)->text().contains("2026-11-25 10:00:00") ||
+        button(view, "Sửa")->isEnabled() || button(view, "Hủy suất")->isEnabled() ||
+        !button(view, "Xóa suất")->isEnabled()) { return false; }
+    const auto proposed = QDateTime::currentDateTime().addDays(20);
+    const Showtime pastUpdate("SHW0001", "MOV0002", "ROM0002",
+                              proposed.toString(format).toStdString(),
+                              proposed.addSecs(118 * 60).toString(format).toStdString(),
+                              ShowtimeStatus::SCHEDULED);
+    if (context.showtimes.updateShowtime(pastUpdate) ||
+        context.showtimes.findShowtimeById("SHW0001")->getStartAt() != "2026-11-25T10:00:00") {
+        return false;
+    }
+    table->selectRow(1);
+    if (table->item(1, 4)->text() != QString::fromUtf8("Đã hủy") ||
+        button(view, "Sửa")->isEnabled() || button(view, "Hủy suất")->isEnabled()) { return false; }
     for (auto* box : view->findChildren<QComboBox*>()) {
         const QMap<QString, QString> criteria = {{"Phim", "MOV0002"}, {"Phòng", "ROM0002"},
                                                 {"Trạng thái", "CANCELLED"}};
@@ -421,8 +434,13 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         boxes[0]->setCurrentIndex(boxes[0]->findData(QString::fromStdString(movieId)));
         boxes[1]->setCurrentIndex(boxes[1]->findData("ROM0001"));
         dialog->findChild<QDateTimeEdit*>()->setDateTime(start.addYears(-25));
+        if (dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->text() !=
+                QString::fromUtf8("Lưu thay đổi") ||
+            dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Cancel)->text() !=
+                QString::fromUtf8("Hủy bỏ")) { return false; }
         dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
-        return dialog->isVisible() && !dialog->findChild<QLabel*>("showtimeFormError")->text().isEmpty() &&
+        return dialog->isVisible() && dialog->findChild<QLabel*>("showtimeFormError")->text().contains(
+                   QString::fromUtf8("tương lai")) &&
                boxes[0]->currentData().toString() == QString::fromStdString(movieId);
     });
     if (!invalidDialog || table->rowCount() != 4 || context.showtimes.getShowtimeCount() != 4) {
@@ -438,7 +456,8 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         return true;
     });
     if (!opened || table->rowCount() != 5 ||
-        !table->item(4, 3)->text().startsWith(next.toString("yyyy-MM-dd HH:mm"))) { return false; }
+        table->item(4, 3)->text() != next.toString("yyyy-MM-dd HH:mm:ss") + "\nđến " +
+            next.addSecs(5400).toString("yyyy-MM-dd HH:mm:ss")) { return false; }
     bool detailShown = false;
     table->selectRow(4);
     QTimer::singleShot(0, [&] {
@@ -448,7 +467,7 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
         if (detailShown) {
             bool correctTime = false;
             for (const auto* label : dialog->findChildren<QLabel*>()) {
-                correctTime |= label->text() == next.toString("yyyy-MM-dd HH:mm");
+                correctTime |= label->text() == next.toString("yyyy-MM-dd HH:mm:ss");
             }
             detailShown = correctTime;
         }
@@ -476,6 +495,8 @@ bool testSchedule(MainWindow& window, ApplicationContext& context)
     }
     const QString movedId = table->item(4, 0)->text();
     table->selectRow(4);
+    if (table->item(4, 4)->text() != QString::fromUtf8("Sắp chiếu") ||
+        !button(view, "Sửa")->isEnabled() || !button(view, "Hủy suất")->isEnabled()) { return false; }
     const auto movedStart = next.addDays(1);
     const bool edited = modalAction(view, "Sửa", [&](QDialog* dialog) {
         auto* movieInput = dialog->findChild<QComboBox*>("showtimeMovieInput");

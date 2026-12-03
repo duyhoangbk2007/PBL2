@@ -106,6 +106,8 @@ Trường Model: roomId, name, rowCount, columnCount, active. Hiển thị kích
 
 Trường Model: roomId, seatId, row, column, seatType. Khóa ghép roomId/seatId, hàng/cột bắt đầu 1. STANDARD/VIP/COUPLE; ô trống không phải ghế, ghế đôi một ID/một vị trí logic, hiển thị rộng hơn. Không lưu trạng thái bán trên Seat. Không đổi mã/vị trí ghế qua update. Service kiểm tra khóa sơ đồ và lịch sử vé; helper private không gọi từ UI. Không khóa mọi phòng chỉ vì đã có suất chiếu.
 
+Sơ đồ bán vé dùng màu giao diện: STANDARD `#DBEAFE`, VIP `#FEF3C7`, COUPLE `#F3E8FF`, đang chọn `#16A34A` kèm dấu tick, đã bán `#EF4444`, vị trí không có ghế `#F1F5F9`. Màu chọn được khôi phục theo loại ghế khi bỏ chọn, Undo, xóa lựa chọn hoặc đổi suất; trạng thái bán vẫn lấy từ BookingService.
+
 ### 3.5 ShowtimeService – ShowtimeManagementView
 
 | API | Quyền | Trả về |
@@ -118,6 +120,8 @@ Trường Model: roomId, seatId, row, column, seatType. Khóa ghép roomId/seatI
 | `getShowtimeCount()` | SHOWTIME_VIEW | int |
 
 Trường Model: showtimeId, movieId, roomId, startAt, endAt, status. Chọn phim/phòng qua Service tương ứng và quyền VIEW. Đầu vào startAt, endAt = startAt + thời lượng phim (dùng DateTime helper hiện có để tạo đầu vào); Service xác minh. SCHEDULED/CANCELLED, trạng thái kết thúc chỉ để hiển thị. Không sửa suất đã bắt đầu hoặc từng có vé. Hủy suất không tự hủy vé; xóa khác hủy, chỉ xóa khi không có lịch sử Ticket/Invoice. Backend kiểm tra xung đột lịch và khoảng nghỉ.
+
+GUI suy ra nhãn Sắp chiếu, Đang chiếu, Đã kết thúc từ `startAt`/`endAt` của suất SCHEDULED; CANCELLED luôn hiển thị Đã hủy. Nút Sửa và Hủy suất chỉ khả dụng với suất SCHEDULED chưa bắt đầu, nhưng Service vẫn xác minh quyền, lịch sử vé và lịch chiếu lúc thực hiện. Nút Xóa không bị khóa chỉ vì suất đã qua; Service quyết định theo lịch sử Ticket/Invoice. Khi API trả `false` mà không nêu nguyên nhân, GUI không khẳng định nguyên nhân cụ thể.
 
 ### 3.6 StaffService – StaffManagementView
 
@@ -155,6 +159,8 @@ Trường Model: memberId, fullName, phone, points. Tên, số điện thoại d
 | `calculatePoints(paidAmount,isMember) const` | PRICING_VIEW | int |
 
 SeatType STANDARD/VIP/COUPLE; DiscountType STUDENT/MEMBER. Ba giá dương, hai tỷ lệ 0–100. Đọc giá thực tế, không hardcode mặc định. Mỗi update ghi TXT ngay trước khi đổi RAM; không có update hàng loạt nguyên tử. Nếu sửa nhiều trường, báo kết quả từng trường và đọc lại giá thực tế. Không tự tính giá, giảm giá hoặc điểm. Không có cấu hình tỷ lệ tích điểm thứ sáu. Năm trường Pricing: standardPrice, vipPrice, couplePrice, studentDiscount, memberDiscount. Tỷ lệ ưu đãi cao nhất đủ điều kiện, không cộng dồn; tiền thực trả = giá gốc trừ tiền giảm. Điểm = floor(paidAmount / 10000) trên từng vé nếu có thành viên, nếu không là 0. Tổng điểm là tổng điểm từng vé, không tính trên tổng hóa đơn. Đây là ý nghĩa để hiển thị, không phải yêu cầu sao chép công thức vào GUI. Giá và tỷ lệ phải hữu hạn; 100% giảm có thể cho tiền trả 0.
+
+Biểu mẫu GUI nhập ba giá bằng VND nguyên, hiển thị dấu nhóm nghìn theo locale Việt Nam và bước tăng/giảm 1.000 đồng; nhập trực tiếp vẫn đến hàng đơn vị. Hai tỷ lệ giữ tối đa 6 chữ số thập phân Backend hỗ trợ và ẩn số 0 dư. Giá cũ có phần lẻ được hiển thị đúng trên thẻ tổng quan, giữ nguyên khi lưu trường khác; thay bằng giá nguyên mới cần xác nhận rõ trước mọi lần ghi. Giá cũ vượt độ chính xác 6 chữ số bị khóa sửa để tránh ghi đè mất dữ liệu. Các quy tắc này chỉ thuộc UI; Backend vẫn dùng `double` và schema TXT hiện hành.
 
 ### 3.9 BookingService Simple – BookingAdapter, BookingView, TicketCancellationView
 
