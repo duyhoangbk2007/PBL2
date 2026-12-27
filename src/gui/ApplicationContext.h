@@ -42,9 +42,9 @@ private:
 
     InvoiceRepository invoiceRepo;
     TicketRepository ticketRepo;
-    bool loadAttempted = false;
-    bool savingBlocked = false;
-    std::function<void()> writeBlockedHandler;
+    bool loadAttempted = false; //Đánh dấu đã từng thực hiện nạp dữ liệu hay chưa
+    bool savingBlocked = false; //Đánh dấu việc lưu dữ liệu có bị chặn không.
+    std::function<void()> writeBlockedHandler; //Lưu hàm xử lý được gọi khi việc lưu bị chặn.
 
 public:
     explicit ApplicationContext(const QString& dataDirectory);

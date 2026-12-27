@@ -73,7 +73,6 @@ RolePermissionRepository::RolePermissionRepository(const string& filePath)
 
 bool RolePermissionRepository::load()
 {
-    // Tu choi su dung bang quyen cu neu nap lai that bai
     loaded = false;
     permissions.clear();
 
