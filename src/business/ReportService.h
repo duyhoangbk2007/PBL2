@@ -37,11 +37,11 @@ public:
                   AuthService& authService);
 
     double getTotalSales(const std::string& from,
-                         const std::string& to);
+                         const std::string& to); //Tổng tiền bán theo hóa đơn
     double getTotalRefund(const std::string& from,
                           const std::string& to);
     double getActualRevenue(const std::string& from,
-                            const std::string& to);
+                            const std::string& to); //	Doanh thu thực tế
     int getSoldTicketCount(const std::string& from,
                            const std::string& to);
     int getCancelledTicketCount(const std::string& from,
