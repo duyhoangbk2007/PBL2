@@ -13,6 +13,13 @@ if not exist "%PBL2_DATA_DIR%\" (
     exit /b 1
 )
 
+for %%F in (users role_permissions movies rooms seats showtimes members pricing invoices tickets) do (
+    if not exist "%PBL2_DATA_DIR%\%%F.txt" (
+        echo Thieu du lieu ung dung: %PBL2_DATA_DIR%\%%F.txt
+        exit /b 1
+    )
+)
+
 if not exist "%QTDIR%\bin\Qt6Core.dll" (
     echo Khong tim thay Qt runtime tai %QTDIR%\bin
     exit /b 1
