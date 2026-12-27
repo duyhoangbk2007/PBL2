@@ -1,4 +1,5 @@
-ROM0001|Phòng Ánh Dương|5|8|1
-ROM0002|Phòng Sao Mai|3|5|1
-ROM0003|Anh Kiệt|5|5|1
+ROM0001|Phòng 1|5|8|1
+ROM0002|Phòng 2|3|5|1
+ROM0003|Phòng 3|5|5|1
 ROM0004|phòng 4|5|7|1
+ROM0005|Phòng 5|4|4|1
